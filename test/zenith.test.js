@@ -19,8 +19,8 @@ test('envia as credenciais nos cabeçalhos (só no backend)', async () => {
 test('catálogo consulta país, moeda e ambiente', async () => {
   let url;
   const z = criarZenith({ publicKey: 'p', secretKey: 's', fetch: async u => { url = u; return resposta(200, { items: [{ code: 'card' }] }); } });
-  await z.metodos({ country: 'ES', currency: 'EUR', environment: 'production' });
-  assert.match(url, /\/integrations\/payment-methods\?country=ES&currency=EUR&environment=production$/);
+  await z.metodos({ country: 'AR', currency: 'ARS', environment: 'production' });
+  assert.match(url, /\/integrations\/payment-methods\?country=AR&currency=ARS&environment=production$/);
 });
 
 test('4xx vira ZenithError com código e não é incerto', async () => {
@@ -64,19 +64,19 @@ test('estados públicos da Zenith', () => {
 test('Elements: sessão vai para /elements/sessions com as credenciais', async () => {
   let visto;
   const z = criarZenith({ publicKey: 'p', secretKey: 's', fetch: async (url, opt) => { visto = { url, opt }; return resposta(200, { elementSessionId: 'es_1', clientToken: 'ct', elementUrl: 'https://x' }); } });
-  const r = await z.sessaoElements({ referenceId: 'r1', origin: 'https://twojahistoria.vercel.app' });
+  const r = await z.sessaoElements({ referenceId: 'r1', origin: 'https://tulibritooficial.vercel.app' });
   assert.equal(r.elementSessionId, 'es_1');
   assert.equal(visto.url, 'https://api.zenithworld.com.br/elements/sessions');
-  assert.equal(JSON.parse(visto.opt.body).origin, 'https://twojahistoria.vercel.app');
+  assert.equal(JSON.parse(visto.opt.body).origin, 'https://tulibritooficial.vercel.app');
 });
 
 test('origins: só HTTPS exata (sem path, query ou wildcard), localhost em http', () => {
-  assert.deepEqual(lerOrigins('https://twojahistoria.vercel.app'), ['https://twojahistoria.vercel.app']);
+  assert.deepEqual(lerOrigins('https://tulibritooficial.vercel.app'), ['https://tulibritooficial.vercel.app']);
   assert.deepEqual(lerOrigins('https://a.pl/, http://localhost:3000, https://b.pl/checkout, http://inseguro.pl, https://*.pl'), ['https://a.pl', 'http://localhost:3000']);
-  const ok = ['https://twojahistoria.vercel.app'];
-  assert.equal(escolherOrigin('https://twojahistoria.vercel.app', ok), 'https://twojahistoria.vercel.app');
-  assert.equal(escolherOrigin('https://twojahistoria.vercel.app/qualquer?x=1', ok), 'https://twojahistoria.vercel.app');
+  const ok = ['https://tulibritooficial.vercel.app'];
+  assert.equal(escolherOrigin('https://tulibritooficial.vercel.app', ok), 'https://tulibritooficial.vercel.app');
+  assert.equal(escolherOrigin('https://tulibritooficial.vercel.app/qualquer?x=1', ok), 'https://tulibritooficial.vercel.app');
   assert.equal(escolherOrigin('https://outro.vercel.app', ok), null);
-  assert.equal(escolherOrigin('http://twojahistoria.vercel.app', ok), null);
+  assert.equal(escolherOrigin('http://tulibritooficial.vercel.app', ok), null);
   assert.equal(escolherOrigin('lixo', ok), null);
 });

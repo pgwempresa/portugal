@@ -201,9 +201,9 @@ button{cursor:pointer}
 <!-- Login -->
 <main class="login" id="telaLogin" hidden>
   <form class="login-card" id="formLogin">
-    <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5"/><path d="M19 17H6.5A2.5 2.5 0 0 0 4 19.5"/></svg></span><span>Tu Historia<small>España</small></span></div>
+    <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5"/><path d="M19 17H6.5A2.5 2.5 0 0 0 4 19.5"/></svg></span><span>Tu Historia<small>Argentina</small></span></div>
     <h1>Entrar no painel</h1>
-    <p>Pedidos gerados e pagos — Espanha.</p>
+    <p>Pedidos gerados e pagos — Argentina.</p>
     <label class="field"><span>Senha</span><input class="input" type="password" id="senha" autocomplete="current-password" required autofocus></label>
     <div class="erro-login" id="erroLogin" role="alert"></div>
     <button class="btn btn-primary" type="submit" id="btnEntrar">Entrar</button>
@@ -213,7 +213,7 @@ button{cursor:pointer}
 <!-- Painel -->
 <div id="telaApp" hidden>
   <header class="topbar"><div class="topbar-in">
-    <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5"/><path d="M19 17H6.5A2.5 2.5 0 0 0 4 19.5"/></svg></span><span>Tu Historia<small>España</small></span></div>
+    <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5"/><path d="M19 17H6.5A2.5 2.5 0 0 0 4 19.5"/></svg></span><span>Tu Historia<small>Argentina</small></span></div>
     <nav class="nav" aria-label="Secções"><a href="#pedidos" data-v="pedidos" aria-current="page">Pedidos</a><a href="#logs" data-v="logs">Logs <span class="nav-badge" id="navErros" title="Erros nas últimas 24 h"></span></a></nav>
     <div class="grow"></div>
     <span class="atualizado" id="atualizado"></span>
@@ -301,8 +301,8 @@ button{cursor:pointer}
   'use strict';
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const eur = v => Number(v || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
-  const TZ = 'Europe/Warsaw';
+  const eur = v => Number(v || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
+  const TZ = 'America/Argentina/Buenos_Aires';
   const fDia = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
   const fData = new Intl.DateTimeFormat('pt-PT', { timeZone: TZ, day: '2-digit', month: 'short' });
   const fHora = new Intl.DateTimeFormat('pt-PT', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
@@ -353,7 +353,7 @@ button{cursor:pointer}
   const st = { pedidos: [], falhas: [], logs: [], vista: 'pedidos', nivel: null, limiteLogs: 150, periodo: 'hoje', tab: 'todos', busca: '', limite: 100, carregadoEm: 0, aberto: null };
 
   const extrasDe = p => [p.addon_colorir && 'Colorir', p.addon_expressa && 'Expressa', p.obExtras && '+2 Histórias', p.obCartinha && 'Cartinha Pai Natal'].filter(Boolean);
-  const metodoTxt = p => p.metodoPago ? ({ card: 'Cartão', bizum: 'Bizum', 'apple-pay': 'Apple Pay', 'google-pay': 'Google Pay' }[p.metodoPago] || p.metodoPago.toUpperCase()) : 'Zenith';
+  const metodoTxt = p => p.metodoPago ? ({ card: 'Cartão', 'mercado-pago': 'Mercado Pago', 'qr-interoperable': 'QR', debin: 'DEBIN', 'bank-transfer': 'Transferência CVU' }[p.metodoPago] || p.metodoPago.toUpperCase()) : 'Zenith';
   const crianca = p => p.quizData?.child_name_full || p.quizData?.child_name || 'Sem nome';
   const grupo = s => (s === 'expired' || s === 'rejected') ? 'falhou' : s;
   // Cada vez que o formulário de pagamento reabre (erro no cartão, PIN errado, "tentar de novo")
@@ -578,10 +578,10 @@ button{cursor:pointer}
     if (f.tipo === 'email_invalido') return 'O e-mail escrito não é válido.';
     if (f.tipo === 'nome_invalido') return 'A Zenith exige nome e apelido reais (duas palavras, sem números). O cliente viu o aviso para corrigir.';
     if (f.tipo === 'pagamento_falhou') return 'O cliente tentou pagar no formulário da Zenith e não concluiu (recusado pelo banco, 3D Secure não confirmado ou dados errados). Nada foi cobrado; o formulário reabre para tentar de novo.';
-    if (f.tipo === 'origin_nao_autorizada' || f.tipo === 'sessao_origin') return 'O endereço do site não está autorizado no Zenith Elements. Cadastre a origin exata (ex.: https://twojahistoria.vercel.app) no painel da Zenith e em ZENITH_ELEMENTS_ORIGIN.';
-    if (f.tipo === 'sessao_falhou') return 'A Zenith recusou abrir o formulário de pagamento. Veja o código acima e confirme com a Zenith se a conta está liberada para ES/EUR.';
+    if (f.tipo === 'origin_nao_autorizada' || f.tipo === 'sessao_origin') return 'O endereço do site não está autorizado no Zenith Elements. Cadastre a origin exata (ex.: https://tulibritooficial.vercel.app) no painel da Zenith e em ZENITH_ELEMENTS_ORIGIN.';
+    if (f.tipo === 'sessao_falhou') return 'A Zenith recusou abrir o formulário de pagamento. Veja o código acima e confirme com a Zenith se a conta está liberada para AR/ARS.';
     if (f.tipo === 'sem_chave') return 'Cadastre ZENITH_PUBLIC_KEY e ZENITH_SECRET_KEY nas variáveis da Vercel e faça redeploy.';
-    if (f.tipo === 'metodo_indisponivel') return 'Nenhum método de pagamento veio no catálogo da conta para ES/EUR neste ambiente. Confirme com a Zenith se a Espanha está liberada em produção.';
+    if (f.tipo === 'metodo_indisponivel') return 'Nenhum método de pagamento veio no catálogo da conta para AR/ARS neste ambiente. Confirme com a Zenith se a Argentina está liberada em produção.';
     if (f.tipo === 'zenith_sem_resposta') return 'A Zenith não respondeu a tempo. Se o cliente tentar de novo, é usada a mesma chave de idempotência — não duplica a cobrança.';
     if (f.codigo === 'CUSTOMER_EMAIL_INVALID') return 'A Zenith recusa e-mails de teste, temporários ou descartáveis.';
     if (f.codigo === 'CUSTOMER_NAME_INVALID') return 'A Zenith recusou o nome (nomes falsos, iniciais soltas ou números).';
