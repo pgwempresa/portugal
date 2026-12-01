@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { criarZenith, validarWebhook, mapearEstado, ZenithError, escolherOrigin, lerOrigins } from '../zenith.js';
+import { criarZenith, validarWebhook, mapearEstado, ZenithError, nextActionPublica } from '../zenith.js';
 
 const resposta = (status, corpo) => new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } });
 
@@ -25,14 +25,14 @@ test('catálogo consulta país, moeda e ambiente', async () => {
 
 test('4xx vira ZenithError com código e não é incerto', async () => {
   const z = criarZenith({ publicKey: 'p', secretKey: 's', fetch: async () => resposta(400, { code: 'CUSTOMER_NAME_INVALID', message: 'nome' }) });
-  await assert.rejects(z.sessaoElements({}), e => e instanceof ZenithError && e.code === 'CUSTOMER_NAME_INVALID' && e.http === 400 && !e.incerto);
+  await assert.rejects(z.criarCheckout({}, 'chave-123456'), e => e instanceof ZenithError && e.code === 'CUSTOMER_NAME_INVALID' && e.http === 400 && !e.incerto);
 });
 
 test('5xx e timeout são resultado incerto', async () => {
   const z5 = criarZenith({ publicKey: 'p', secretKey: 's', fetch: async () => resposta(503, {}) });
-  await assert.rejects(z5.sessaoElements({}), e => e.incerto && e.http === 503);
+  await assert.rejects(z5.criarCheckout({}, 'chave-123456'), e => e.incerto && e.http === 503);
   const zt = criarZenith({ publicKey: 'p', secretKey: 's', timeoutMs: 30, fetch: (u, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(o.signal.reason))) });
-  await assert.rejects(zt.sessaoElements({}), e => e.incerto && e.code === 'TIMEOUT');
+  await assert.rejects(zt.criarCheckout({}, 'chave-123456'), e => e.incerto && e.code === 'TIMEOUT');
 });
 
 test('sem credenciais não chama a rede', async () => {
@@ -61,22 +61,36 @@ test('estados públicos da Zenith', () => {
   assert.equal(mapearEstado('canceled'), 'expired');
 });
 
-test('Elements: sessão vai para /elements/sessions com as credenciais', async () => {
+test('checkout: POST com Idempotency-Key; chave inválida nem chama a rede', async () => {
   let visto;
-  const z = criarZenith({ publicKey: 'p', secretKey: 's', fetch: async (url, opt) => { visto = { url, opt }; return resposta(200, { elementSessionId: 'es_1', clientToken: 'ct', elementUrl: 'https://x' }); } });
-  const r = await z.sessaoElements({ referenceId: 'r1', origin: 'https://tulibritooficial.vercel.app' });
-  assert.equal(r.elementSessionId, 'es_1');
-  assert.equal(visto.url, 'https://api.zenithworld.com.br/elements/sessions');
-  assert.equal(JSON.parse(visto.opt.body).origin, 'https://tulibritooficial.vercel.app');
+  const z = criarZenith({ publicKey: 'p', secretKey: 's', fetch: async (url, opt) => { visto = { url, opt }; return resposta(200, { checkout: { id: 'checkout_1' } }); } });
+  await z.criarCheckout({ referenceId: 'r1', amount: 100 }, 'b6f1c7a2-0000-4000-8000-000000000001');
+  assert.equal(visto.url, 'https://api.zenithworld.com.br/integrations/checkouts');
+  assert.equal(visto.opt.method, 'POST');
+  assert.equal(visto.opt.headers['Idempotency-Key'], 'b6f1c7a2-0000-4000-8000-000000000001');
+  assert.deepEqual(JSON.parse(visto.opt.body), { referenceId: 'r1', amount: 100 });
+  visto = null;
+  await assert.rejects(z.criarCheckout({}, 'curta'), e => e.code === 'IDEMPOTENCY_KEY_INVALID');
+  assert.equal(visto, null);
 });
 
-test('origins: só HTTPS exata (sem path, query ou wildcard), localhost em http', () => {
-  assert.deepEqual(lerOrigins('https://tulibritooficial.vercel.app'), ['https://tulibritooficial.vercel.app']);
-  assert.deepEqual(lerOrigins('https://a.pl/, http://localhost:3000, https://b.pl/checkout, http://inseguro.pl, https://*.pl'), ['https://a.pl', 'http://localhost:3000']);
-  const ok = ['https://tulibritooficial.vercel.app'];
-  assert.equal(escolherOrigin('https://tulibritooficial.vercel.app', ok), 'https://tulibritooficial.vercel.app');
-  assert.equal(escolherOrigin('https://tulibritooficial.vercel.app/qualquer?x=1', ok), 'https://tulibritooficial.vercel.app');
-  assert.equal(escolherOrigin('https://outro.vercel.app', ok), null);
-  assert.equal(escolherOrigin('http://tulibritooficial.vercel.app', ok), null);
-  assert.equal(escolherOrigin('lixo', ok), null);
+test('429 é incerto (repetir com a mesma chave)', async () => {
+  const z = criarZenith({ publicKey: 'p', secretKey: 's', fetch: async () => resposta(429, { code: 'API_RATE_LIMIT_EXCEEDED' }) });
+  await assert.rejects(z.criarCheckout({}, 'chave-123456'), e => e.incerto && e.code === 'API_RATE_LIMIT_EXCEEDED');
+});
+
+test('refresh e confirm-transfer usam as rotas do checkout', async () => {
+  const urls = [];
+  const z = criarZenith({ publicKey: 'p', secretKey: 's', fetch: async (url, opt) => { urls.push(opt.method + ' ' + url); return resposta(200, {}); } });
+  await z.refresh('checkout_1'); await z.confirmarTransferencia('checkout_1');
+  assert.deepEqual(urls, ['POST https://api.zenithworld.com.br/integrations/checkouts/checkout_1/refresh', 'POST https://api.zenithworld.com.br/integrations/checkouts/checkout_1/confirm-transfer']);
+});
+
+test('nextAction: só campos públicos de cada tipo, sem URLs inseguras', () => {
+  const bt = nextActionPublica({ type: 'bank_transfer', details: { accountNumber: '0000003100012345678901', bankName: 'Banco X', reference: 'sh-ar-1', segredo: { x: 1 } }, instructions: { locale: 'es-419', title: 'Cómo pagar', steps: ['a', 2, 'b'] } });
+  assert.deepEqual(bt, { type: 'bank_transfer', details: { accountNumber: '0000003100012345678901', bankName: 'Banco X', reference: 'sh-ar-1' }, instructions: { title: 'Cómo pagar', steps: ['a', 'b'] } });
+  assert.equal(nextActionPublica({ type: 'redirect', url: 'http://inseguro' }).url, undefined);
+  assert.equal(nextActionPublica({ type: 'redirect', url: 'https://pagar.x/1', presentation: { expiresAt: '2026-12-02T00:00:00Z' } }).expiresAt, '2026-12-02T00:00:00Z');
+  assert.deepEqual(nextActionPublica({ type: 'qr_code', code: '000201', extra: 'x' }), { type: 'qr_code', code: '000201', reference: undefined });
+  assert.equal(nextActionPublica(null), null);
 });

@@ -622,7 +622,15 @@
     #sc-checkout .pg-aviso { font-size: 13px; color: #4b5563; background: #fafafa; border: 1px dashed #d1d5db; border-radius: 8px; padding: 14px; text-align: center }
     #sc-checkout .pg-loading { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; color: #6b7280; padding: 30px 0 }
     #sc-checkout .pg-acao { font-size: 13px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 12px; margin-top: 10px }
-    #sc-checkout #zenithPg iframe { width: 100%; border: 0; display: block }
+    #sc-checkout .zen-dados { display: grid; gap: 8px; margin: 4px 0 6px; text-align: left }
+    #sc-checkout .zen-linha { display: flex; align-items: center; gap: 10px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px }
+    #sc-checkout .zen-linha-txt { flex: 1; min-width: 0 }
+    #sc-checkout .zen-linha-txt small { display: block; font-size: 11px; color: #6b7280; text-transform: uppercase; letter-spacing: .04em }
+    #sc-checkout .zen-linha-txt strong { display: block; font-size: 15px; color: #111827; word-break: break-all; font-variant-numeric: tabular-nums }
+    #sc-checkout .zen-copiar { flex-shrink: 0; border: 1.5px solid #28b463; background: #fff; color: #16a34a; font-weight: 700; font-size: 12.5px; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-family: inherit }
+    #sc-checkout .zen-copiar.ok { background: #28b463; color: #fff }
+    #sc-checkout .zen-link { display: block; text-decoration: none; text-align: center; margin: 8px 0 }
+    #sc-checkout .zen-trocar { display: block; margin: 14px auto 0; background: none; border: 0; color: #15803d; text-decoration: underline; font-weight: 700; cursor: pointer; font-size: 13px; font-family: inherit }
     #sc-checkout .pg-metodos { display: grid; gap: 8px; margin-bottom: 12px }
     #sc-checkout .pg-metodo { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 1.5px solid #d1d5db; border-radius: 8px; padding: 12px 14px; cursor: pointer; font-family: inherit; color: #111827 }
     #sc-checkout .pg-metodo.sel { border-color: #28b463; background: #f0fdf4 }
@@ -1415,7 +1423,7 @@
                 </div>
               </div>
 
-              <!-- Pagamento — formulário seguro da Zenith (abre sozinho com os métodos da conta) -->
+              <!-- Pagamento: cartão (Stripe) ou o que a Zenith liberar para AR/ARS (transferência CVU…), criado no servidor -->
               <div id="paymentMethodCard">
                 <div class="pg-titulo">Elegí cómo pagar</div>
                 <div class="pg-metodos" id="pgMetodos" role="radiogroup" aria-label="Medio de pago" style="display:none"></div>
@@ -1424,14 +1432,6 @@
                 <div id="pgCartao" style="display:none">
                   <div class="pg-loading" id="pgLoadingCartao" style="display:none"><div class="kw-spin"></div> Cargando el pago seguro…</div>
                   <div id="stripePg"></div>
-                </div>
-                <div class="pg-loading" id="pgLoading" style="display:none"><div class="kw-spin"></div> Cargando el pago seguro…</div>
-                <div id="zenithPg"></div>
-                <div class="pg-acao" id="pgAcao" style="display:none">
-                  <div class="pg-troca" id="pgTroca" style="display:none"><strong>Tu pago ya está en curso</strong>: terminalo en tu app (Mercado Pago, tu banco o tu billetera). En este formulario ya no se puede cambiar el medio de pago. ¿Preferís pagar de otra forma? <button type="button" class="kw-link-btn" onclick="novaTentativa()">Cambiar medio de pago</button></div>
-                  <div><strong>Completá el pago</strong> con los datos de arriba: escaneá el QR o transferí a la CVU desde Mercado Pago, tu banco o tu billetera. Si pagás con tarjeta, confirmá en la ventana de tu banco.</div>
-                  <div class="pg-acao-retry">¿El pago fue rechazado o no se completó? <button type="button" class="kw-link-btn" onclick="novaTentativa()">Intentalo de nuevo</button></div>
-                  <div class="pg-acao-nota">Si ya pagaste, no pagues de nuevo: esta página se actualiza sola apenas se acredite el pago.</div>
                 </div>
                 <button class="kw-pay-btn" id="btnPagar" onclick="pagar()" disabled>Pagar</button>
                 <div class="kw-erro" id="erroCheckout"></div>
@@ -1453,6 +1453,28 @@
                   <div class="kw-falhou-txt" id="esperaFalhouTxt"></div>
                   <button class="kw-pay-btn" onclick="tentarDeNovo()">Intentalo de nuevo</button>
                 </div>
+              </div>
+
+
+              <!-- Zenith: dados para pagar (CVU, QR, link) devolvidos pela Zenith para esta ordem -->
+              <div class="kw-pix-result" id="zenDisplay" style="display:none;margin-top:20px">
+                <div class="kw-pix-title" id="zenTitulo">Cómo pagar por transferencia</div>
+                <div class="kw-pix-sub">Transferí el <strong>monto exacto</strong>. Podés hacerlo desde una cuenta bancaria (CBU) o una billetera (CVU).</div>
+                <div class="kw-pix-total" id="zenTotal">$ 0</div>
+                <div id="zenGerando" class="kw-await-bar" style="display:none"><div class="kw-spin"></div> Generando los datos de la transferencia…</div>
+                <div class="zen-dados" id="zenDados"></div>
+                <a class="kw-pay-btn zen-link" id="zenLink" href="#" rel="noopener" style="display:none">Continuar al pago</a>
+                <div class="kw-pix-steps" id="zenPassosBox" style="display:none"><div class="kw-pix-steps-title">Paso a paso</div><div id="zenPassos"></div></div>
+                <button class="kw-pay-btn" id="zenJaPaguei" style="display:none" onclick="jaTransferi()">Ya transferí</button>
+                <div id="zenAguarda">
+                  <div class="kw-await-bar"><div class="kw-spin"></div> Esperando la confirmación de tu pago… Esta página se actualiza sola.</div>
+                  <div class="kw-pix-timer" id="zenExpira"></div>
+                </div>
+                <div class="kw-falhou" id="zenFalhou" style="display:none">
+                  <div class="kw-falhou-txt">El pago no se confirmó o venció. No se te cobró nada: podés generar uno nuevo.</div>
+                  <button class="kw-pay-btn" onclick="tentarDeNovo()">Intentalo de nuevo</button>
+                </div>
+                <button type="button" class="kw-link-btn zen-trocar" onclick="trocarMetodo()">Cambiar medio de pago</button>
               </div>
 
               <!-- Footer — termos + recaptcha -->
@@ -2101,27 +2123,13 @@ function assinaturaPedido(){
   return JSON.stringify([getCheckoutEmail().toLowerCase(), getCheckoutNome(), calcTotalCheckout(), hasDiscount, addons.colorir, addons.expressa, obExtras, obCartinha]);
 }
 
-// ══════════════════════ ZENITH ELEMENTS ══════════════════════
-const pg = { el: null, sessao: null, assinatura: null, intencao: null, carregando: false, timer: null, estado: 'bloqueado', vigia: null, expira: null, manterErro: false };
-function elementsDisponivel(){
-  return (srvCfg.metodos || []).length > 0 && (srvCfg.elements?.origins || []).includes(window.location.origin);
-}
-let _zenSdk = null;
-function carregarSdkZenith(){
-  if(window.ZenithElements) return Promise.resolve();
-  const url = srvCfg.elements?.sdk || '';
-  if(!/^https:\/\/api\.zenithworld\.com\.br\//.test(url)) return Promise.reject(new Error('El pago no está disponible en este momento.'));
-  if(_zenSdk) return _zenSdk;
-  _zenSdk = new Promise((res, rej)=>{
-    const s = document.createElement('script');
-    s.src = url; s.onload = res;
-    s.onerror = ()=>{ _zenSdk = null; rej(new Error('No se pudo cargar el pago. Revisá tu conexión e intentalo de nuevo.')); };
-    document.head.appendChild(s);
-  });
-  return _zenSdk;
-}
+// ══════════════════════ PAGAMENTO ══════════════════════
+//  Tarjeta → Stripe (formulário seguro da Stripe; o PaymentIntent é criado no servidor)
+//  Transferencia (e o que a Zenith liberar para AR/ARS) → o servidor cria o checkout na Zenith Payments API
+//  e devolve só os dados públicos para pagar (CVU, QR, link). Pago só quando o servidor confirma.
+const pg = { metodo: null, intencao: null, estado: 'bloqueado', timer: null, zen: null };
 function avisoPg(txt, erro){ const a = document.getElementById('pgAviso'); a.textContent = txt || ''; a.style.display = txt ? 'block' : 'none'; a.classList.toggle('erro', !!erro); }
-// O que falta para abrir o pagamento, dito de forma específica (a Zenith recusa nomes falsos ou com números)
+// O que falta para pagar, dito de forma específica (a Zenith recusa nomes falsos ou com números)
 function motivoDados(){
   const email = getCheckoutEmail(), nome = getCheckoutNome();
   if(!email && !nome) return { txt: 'Escribí tu correo y tu nombre y apellido para ver los medios de pago.' };
@@ -2131,50 +2139,42 @@ function motivoDados(){
   if(nome.split(' ').length < 2) return { txt: 'Escribí tu nombre y apellido (al menos dos palabras), p. ej. María García.', campo: 'fNome' };
   return { txt: 'El nombre solo puede contener letras, p. ej. María García.', campo: 'fNome' };
 }
+// Métodos da Zenith que a página sabe apresentar (o servidor só devolve os liberados na conta)
+const ZEN = {
+  'bank-transfer':    { titulo: 'Transferencia bancaria', sub: 'Desde tu banco o billetera (CVU / CBU)', btn: 'Generar datos para transferir' },
+  'mercado-pago':     { titulo: 'Mercado Pago', sub: 'Pagá desde tu cuenta de Mercado Pago', btn: 'Pagar con Mercado Pago' },
+  'qr-interoperable': { titulo: 'QR', sub: 'Escaneá con la app de tu banco o billetera', btn: 'Generar QR' },
+  'debin':            { titulo: 'DEBIN', sub: 'Aprobá el débito desde tu banco', btn: 'Pagar con DEBIN' },
+};
+const zenCodigo = m => (m && m.startsWith('z:')) ? m.slice(2) : null;
 function btnPagar(estado){
   pg.estado = estado;
   const b = document.getElementById('btnPagar'); if(!b) return;
   const preco = fmtEUR(calcTotalCheckout());
+  const z = ZEN[zenCodigo(pg.metodo)];
   if(estado === 'carregando'){ b.disabled = true; b.innerHTML = SPIN('Cargando el pago…'); }
-  else if(estado === 'pagando'){ b.disabled = true; b.innerHTML = SPIN('Procesando el pago…'); }
-  else { b.disabled = estado !== 'pronto'; b.textContent = 'Pagar · ' + preco; }
-}
-function desmontarPg(){
-  clearTimeout(pg.vigia); clearTimeout(pg.expira);
-  try{ pg.el && pg.el.destroy(); }catch(_){}
-  Object.assign(pg, { el: null, sessao: null, assinatura: null });
-  document.getElementById('zenithPg').innerHTML = '';
-  document.getElementById('pgLoading').style.display = 'none';
-  document.getElementById('pgAcao').style.display = 'none';
-  document.getElementById('pgTroca').style.display = 'none';
-  btnPagar('bloqueado');
+  else if(estado === 'pagando'){ b.disabled = true; b.innerHTML = SPIN(z ? 'Generando el pago…' : 'Procesando el pago…'); }
+  else { b.disabled = estado !== 'pronto'; b.textContent = (z ? z.btn : 'Pagar') + ' · ' + preco; }
 }
 
-// ── Escolha do meio de pago: Tarjeta (Stripe) ou o que a Zenith liberar (transferência, QR, Mercado Pago…) ──
-const NOME_ZEN = { 'mercado-pago': 'Mercado Pago', 'qr-interoperable': 'QR', debin: 'DEBIN', 'bank-transfer': 'Transferencia' };
+// ── Escolha do meio de pago ──
 function metodosPg(){
   const m = [];
   if(srvCfg.stripe?.pk) m.push('cartao');
-  if(elementsDisponivel()) m.push('zenith');
+  (srvCfg.metodos || []).forEach(c => { if(ZEN[c]) m.push('z:' + c); });
   return m;
-}
-function rotuloZenith(){
-  const nomes = (srvCfg.metodos || []).map(c => NOME_ZEN[c]).filter(Boolean);
-  if(!nomes.length) return { titulo: 'Otros medios de pago', sub: 'Pago seguro procesado por Zenith' };
-  const titulo = nomes.length > 1 ? nomes.slice(0, -1).join(', ') + ' o ' + nomes[nomes.length - 1].toLowerCase() : nomes[0];
-  return { titulo, sub: nomes.includes('Transferencia') ? 'Desde tu banco o billetera (CVU / CBU)' : 'Con la app de tu banco o billetera' };
 }
 function pintarMetodos(){
   const ms = metodosPg(), box = document.getElementById('pgMetodos');
-  const chave = ms.join(',') + '|' + (srvCfg.metodos || []).join(',');
+  const chave = ms.join(',');
   if(box.dataset.chave === chave) return;
   box.dataset.chave = chave;
   box.innerHTML = '';
   box.style.display = ms.length > 1 ? 'grid' : 'none';
   ms.forEach(m => {
-    const t = m === 'cartao' ? { titulo: 'Tarjeta de crédito o débito', sub: 'Visa, Mastercard, American Express' } : rotuloZenith();
+    const t = m === 'cartao' ? { titulo: 'Tarjeta de crédito o débito', sub: 'Visa, Mastercard, American Express' } : ZEN[zenCodigo(m)];
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'pg-metodo' + (pg.metodo === m ? ' sel' : ''); b.id = 'm-' + m;
+    b.type = 'button'; b.className = 'pg-metodo' + (pg.metodo === m ? ' sel' : ''); b.id = 'm-' + m.replace(':', '-');
     b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(pg.metodo === m));
     b.innerHTML = '<span class="pg-radio"></span><span class="pg-metodo-txt"><strong></strong><small></small></span>';
     b.querySelector('strong').textContent = t.titulo;
@@ -2187,9 +2187,8 @@ function escolherMetodo(m){
   if(pg.metodo === m || pg.estado === 'pagando') return;
   pg.metodo = m;
   hideErroCheckout();
-  document.querySelectorAll('#pgMetodos .pg-metodo').forEach(b => { const sel = b.id === 'm-' + m; b.classList.toggle('sel', sel); b.setAttribute('aria-checked', String(sel)); });
+  document.querySelectorAll('#pgMetodos .pg-metodo').forEach(b => { const sel = b.id === 'm-' + m.replace(':', '-'); b.classList.toggle('sel', sel); b.setAttribute('aria-checked', String(sel)); });
   document.getElementById('pgCartao').style.display = m === 'cartao' ? 'block' : 'none';
-  if(m === 'cartao'){ clearTimeout(pg.timer); desmontarPg(); avisoPg(''); }
   agendarSessao();
 }
 
@@ -2286,131 +2285,127 @@ async function pagarCartao(){
   }
 }
 
-// Abre (ou refaz) o formulário quando o checkout está visível e os dados estão completos
+// ── Zenith (transferência CVU e o que a conta liberar) ──
+async function criarCobrancaZenith(codigo, tentativa){
+  const ass = assinaturaPedido() + '|' + codigo;
+  if(!pg.intencao || pg.intencao.assinatura !== ass) pg.intencao = { id: novoId(), assinatura: ass };
+  const quizData = getQuizData();
+  quizData.email = getCheckoutEmail(); quizData.email_quiz = getVal('q-email'); quizData.event_id = SESSION_EID;
+  quizData.addon_cartinha_noel = obCartinha ? 'Sim' : 'Não';
+  let r;
+  try{
+    r = await fetch('/pagamento/zenith', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intentId: pg.intencao.id, metodo: codigo, email: getCheckoutEmail(), nome: getCheckoutNome(), quizData, utms: getUTMsFresh(), eventId: SESSION_EID, fbp: getFbp(), fbc: getFbc(),
+        obExtras, obCartinha, addon_colorir: addons.colorir, addon_expressa: addons.expressa }),
+    });
+  }catch(_){ throw new Error('Sin conexión a internet. Revisá tu red e intentalo de nuevo: no te vamos a cobrar dos veces.'); }
+  const d = await r.json().catch(()=>({}));
+  if(d.code === 'INTENCAO_ALTERADA' && !tentativa){ pg.intencao = null; return criarCobrancaZenith(codigo, 1); }
+  // resultado incerto: repete a MESMA intenção (o servidor reaproveita a mesma chave, sem duplicar)
+  if(d.code === 'INCERTO' && (tentativa || 0) < 2){ await new Promise(ok => setTimeout(ok, 1500)); return criarCobrancaZenith(codigo, (tentativa || 0) + 1); }
+  if(d.code === 'EMAIL_INVALIDO') marcarCampo('fEmail', true);
+  if(d.code === 'NOME_INVALIDO') marcarCampo('fNome', true);
+  if(!r.ok || !d.reference) throw new Error(d.erro || 'El pago no está disponible en este momento. Intentalo de nuevo en unos minutos.');
+  return d;
+}
+async function pagarZenith(codigo){
+  if(pg.estado === 'pagando') return;
+  const email = getCheckoutEmail();
+  btnPagar('pagando');
+  try{
+    const d = await criarCobrancaZenith(codigo);
+    pedidoId = d.reference;
+    const salvo = { ref: d.reference, email, total: d.total, metodo: codigo, nextAction: d.nextAction, confirmacao: d.confirmacao, em: Date.now() };
+    ssSet('sh_pg', salvo);
+    dispararCompra({ id: d.reference, total: d.total }, email); // regra do dono: pagamento gerado = compra
+    mostrarZenith(salvo);
+    startPolling(d.reference, email, 4000);
+  }catch(err){ showErroCheckout(err.message); }
+  finally{ if(pg.estado === 'pagando') btnPagar('pronto'); }
+}
+
+// Mostra o que a Zenith devolveu para esta ordem (sem inventar nada)
+const ROTULO_DADO = { accountNumber: 'CVU', cvu: 'CVU', cbu: 'CBU', alias: 'Alias', bankName: 'Banco', bank: 'Banco', beneficiary: 'Titular', holder: 'Titular', accountHolder: 'Titular', name: 'Titular', reference: 'Referencia', taxId: 'CUIT', cuit: 'CUIT', document: 'CUIT' };
+function linhaCopiavel(rotulo, valor){
+  const l = document.createElement('div'); l.className = 'zen-linha';
+  l.innerHTML = '<div class="zen-linha-txt"><small></small><strong></strong></div><button type="button" class="zen-copiar">Copiar</button>';
+  l.querySelector('small').textContent = rotulo; l.querySelector('strong').textContent = valor;
+  const b = l.querySelector('button');
+  b.onclick = async ()=>{
+    try{ await navigator.clipboard.writeText(valor); }catch(_){ const t = document.createElement('textarea'); t.value = valor; document.body.appendChild(t); t.select(); try{ document.execCommand('copy'); }catch(__){} t.remove(); }
+    b.textContent = '¡Copiado!'; b.classList.add('ok'); setTimeout(()=>{ b.textContent = 'Copiar'; b.classList.remove('ok'); }, 2000);
+  };
+  return l;
+}
+function mostrarZenith(salvo){
+  pg.zen = salvo;
+  const na = salvo.nextAction;
+  const mostra = (id, sim, disp) => { const e = document.getElementById(id); if(e) e.style.display = sim ? (disp || 'block') : 'none'; };
+  mostra('paymentMethodCard', false); mostra('esperaDisplay', false); mostra('zenFalhou', false); mostra('zenAguarda', true);
+  mostra('zenDisplay', true);
+  document.getElementById('zenTotal').textContent = fmtEUR(salvo.total);
+  const dados = document.getElementById('zenDados'); dados.innerHTML = '';
+  mostra('zenGerando', !na, 'flex'); mostra('zenLink', false);
+  document.getElementById('zenTitulo').textContent = na?.instructions?.title || (salvo.metodo === 'bank-transfer' ? 'Cómo pagar por transferencia' : 'Cómo pagar');
+  if(na){
+    if(na.type === 'bank_transfer'){
+      Object.entries(na.details || {}).forEach(([k, v]) => { if(v) dados.appendChild(linhaCopiavel(ROTULO_DADO[k] || k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()), String(v))); });
+      dados.appendChild(linhaCopiavel('Monto exacto', String(Math.round(Number(salvo.total) || 0))));
+    } else if(na.type === 'qr_code' || na.type === 'voucher'){
+      if(na.code) dados.appendChild(linhaCopiavel(na.type === 'qr_code' ? 'Código QR (copiar y pegar)' : 'Código de pago', na.code));
+      if(na.reference) dados.appendChild(linhaCopiavel('Referencia', na.reference));
+    } else if(na.type === 'redirect' && na.url){
+      const a = document.getElementById('zenLink'); a.href = na.url; mostra('zenLink', true);
+    } else if(na.type === 'app_approval'){
+      const t = document.createElement('div'); t.className = 'kw-pix-sub'; t.textContent = 'Aprobá el pago en la app' + (na.app ? ' ' + na.app : ' de tu banco') + '.'; dados.appendChild(t);
+    }
+  }
+  const passos = na?.instructions?.steps || [];
+  document.getElementById('zenPassos').innerHTML = '';
+  passos.forEach((p, i) => {
+    const s = document.createElement('div'); s.className = 'kw-pix-step';
+    s.innerHTML = '<div class="kw-pix-step-num"></div><div class="kw-pix-step-txt"></div>';
+    s.firstChild.textContent = i + 1; s.lastChild.textContent = p;
+    document.getElementById('zenPassos').appendChild(s);
+  });
+  mostra('zenPassosBox', passos.length > 0);
+  mostra('zenJaPaguei', !!salvo.confirmacao && !!na);
+  document.getElementById('zenExpira').textContent = na?.expiresAt ? 'Válido hasta ' + new Date(na.expiresAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  document.getElementById('zenDisplay').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function jaTransferi(){
+  const b = document.getElementById('zenJaPaguei'); if(!pg.zen) return;
+  b.disabled = true; b.innerHTML = SPIN('Avisando…');
+  try{
+    const r = await fetch('/pagamento/zenith/confirmar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reference: pg.zen.ref }) });
+    b.textContent = r.ok ? '¡Gracias! Estamos confirmando tu transferencia' : 'Ya transferí';
+    if(!r.ok) b.disabled = false;
+  }catch(_){ b.disabled = false; b.textContent = 'Ya transferí'; }
+}
+// Volta à escolha do meio de pago (o pedido gerado continua pendente; um pagamento novo gera outro)
+function trocarMetodo(){
+  pararPedido();
+  pg.intencao = null; pg.zen = null;
+  ssSet('sh_pg', {});
+  document.getElementById('zenDisplay').style.display = 'none';
+  document.getElementById('esperaDisplay').style.display = 'none';
+  document.getElementById('paymentMethodCard').style.display = 'block';
+  btnPagar('pronto'); agendarSessao();
+}
+
+// Atualiza o checkout quando muda o meio, o valor ou os dados do cliente
 function agendarSessao(){
   clearTimeout(pg.timer);
   if(step !== 'checkout' || pollingInt) return;
   pintarMetodos();
   const ms = metodosPg();
-  if(!ms.length){ desmontarPg(); avisoPg(srvCfg.metodos ? 'El pago no está disponible en este momento. Intentalo de nuevo en unos minutos.' : ''); return; }
+  if(!ms.length){ btnPagar('bloqueado'); avisoPg(srvCfg.metodos ? 'El pago no está disponible en este momento. Intentalo de nuevo en unos minutos.' : ''); return; }
   if(!pg.metodo || !ms.includes(pg.metodo)) return escolherMetodo(ms[0]);
   if(pg.metodo === 'cartao'){ avisoPg(''); montarCartao(); return; }
-  if(!dadosValidos()){ desmontarPg(); const m = motivoDados(); avisoPg(m.txt, !!m.campo); return; }
-  if(pg.el && pg.assinatura === assinaturaPedido()) return;
-  pg.timer = setTimeout(prepararPagamento, 300);
-}
-
-async function prepararPagamento(tentativa){
-  if(pg.carregando){ agendarSessao(); return; }
-  if(!dadosValidos()) return;
-  const email = getCheckoutEmail(), nome = getCheckoutNome();
-  desmontarPg(); avisoPg('');
-  if(pg.manterErro) pg.manterErro = false; else hideErroCheckout();
-  pg.carregando = true;
-  btnPagar('carregando');
-  document.getElementById('pgLoading').style.display = 'flex';
-  const ass = assinaturaPedido();
-  try{
-    if(!pg.intencao || pg.intencao.assinatura !== ass) pg.intencao = { id: novoId(), assinatura: ass };
-    const quizData = getQuizData();
-    quizData.email = email; quizData.email_quiz = getVal('q-email'); quizData.event_id = SESSION_EID;
-    quizData.addon_cartinha_noel = obCartinha ? 'Sim' : 'Não';
-    const r = await fetch('/criar-sessao-pagamento', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ intentId: pg.intencao.id, email, nome, quizData, utms: getUTMsFresh(), eventId: SESSION_EID, fbp: getFbp(), fbc: getFbc(),
-        obExtras, obCartinha, addon_colorir: addons.colorir, addon_expressa: addons.expressa }),
-    }).catch(()=>{ throw new Error('Sin conexión a internet. Revisá tu red e intentalo de nuevo.'); });
-    const d = await r.json().catch(()=>({}));
-    if(d.code === 'INTENCAO_ALTERADA' && !tentativa){ pg.intencao = null; pg.carregando = false; return prepararPagamento(1); }
-    if(d.code === 'EMAIL_INVALIDO') marcarCampo('fEmail', true);
-    if(d.code === 'NOME_INVALIDO') marcarCampo('fNome', true);
-    if(!r.ok || !d.elementSessionId) throw new Error(d.erro || 'El pago no está disponible en este momento. Intentalo de nuevo en unos minutos.');
-    // a sessão está presa a uma origin: só monta se for exatamente esta página
-    if(d.origin !== window.location.origin){ reportarFalha('sessao_origin', { erroMensagem: window.location.origin }); throw new Error('El pago no está disponible en esta dirección.'); }
-    if(ass !== assinaturaPedido()){ pg.carregando = false; return agendarSessao(); } // mudou enquanto carregava
-    await carregarSdkZenith();
-    pg.sessao = d; pg.assinatura = ass;
-    ssSet('sh_pg', { ref: d.reference, email, total: d.total });
-    const el = window.ZenithElements.create({
-      elementSessionId: d.elementSessionId, clientToken: d.clientToken, elementUrl: d.elementUrl,
-      returnUrl: `${window.location.origin}/?retorno=pagamento&ref=${encodeURIComponent(d.reference)}&cs={CHECKOUT_SESSION_ID}`,
-      redirectOnSuccess: false, locale: 'es',
-      appearance: { theme: 'light', primaryColor: '#28b463', borderRadius: 8, showHeader: false },
-    });
-    // Pagamento iniciado (BLIK enviado ao banco / 3D Secure) ou aceite = compra nos pixels, uma vez
-    let comecou = false; // o pagamento chegou ao banco (BLIK enviado / 3D Secure)
-    const iniciado = (checkoutId) => { comecou = true; pedidoId = d.reference; dispararCompra({ id: d.reference, total: d.total }, email); vincular(d.reference, checkoutId); };
-    // O botão libera assim que o formulário carrega (os campos do cartão só carregam ao abrir a aba do cartão).
-    el.on('ready', () => {
-      document.getElementById('pgLoading').style.display = 'none';
-      if(pg.estado !== 'pagando') btnPagar('pronto');
-    });
-    el.on('requires_action', (a) => {
-      document.getElementById('pgAcao').style.display = 'block';
-      iniciado(a && (a.checkoutSessionId || a.checkoutId));
-      if(!pollingInt) startPolling(d.reference, email, 4000);
-    });
-    // BLIK/3D Secure fora da página: a Zenith leva o cliente ao banco logo a seguir — conta como pagamento gerado já aqui
-    el.on('authentication_redirect', (a) => { clearTimeout(pg.vigia); iniciado(a && (a.checkoutSessionId || a.checkoutId)); });
-    el.on('payment_succeeded', (res) => {
-      // aceite no browser ≠ pago: mostra a espera e deixa o servidor confirmar na Zenith
-      clearTimeout(pg.vigia);
-      iniciado(res && (res.checkoutSessionId || res.checkoutId));
-      mostrarAguardando(d.total);
-      startPolling(d.reference, email, 3000);
-    });
-    el.on('payment_failed', (f) => {
-      const code = String((f && (f.code || f.failureCode)) || '');
-      clearTimeout(pg.vigia);
-      reportarFalha('pagamento_falhou', { checkout: d.reference, erroCodigo: code || undefined, erroMensagem: f && (f.message || f.failureMessage) });
-      const r = reacaoFalha(code.toLowerCase(), comecou);
-      if(r === 'corrigir'){ btnPagar('pronto'); showErroCheckout('Completá los datos de pago en el formulario de arriba y volvé a tocar el botón.'); return; }
-      if(r === 'aguardar'){
-        // o pagamento pode já estar no banco: não abre outro (evita cobrar duas vezes); a página avança sozinha
-        document.getElementById('pgAcao').style.display = 'block';
-        document.getElementById('pgTroca').style.display = code.toLowerCase() === 'element_session_not_ready' ? 'block' : 'none';
-        document.getElementById('pgAcao').scrollIntoView({ behavior: 'smooth', block: 'center' });
-        if(!pollingInt) startPolling(d.reference, email, 4000);
-        return;
-      }
-      // recusado: a sessão processada não pode ser reaproveitada, abre uma nova
-      pararPedido(); pg.intencao = null; desmontarPg();
-      showErroCheckout('El pago no se completó (por ejemplo, fue rechazado). No se te cobró nada: podés intentarlo de nuevo.');
-      pg.manterErro = true;
-      agendarSessao();
-    });
-    // a sessão vale 15 min até o pagamento começar: renova antes de expirar (o cliente não vê erro ao clicar tarde)
-    const restante = Date.parse(d.expiresAt || 0) - Date.now() - 60e3;
-    if(restante > 0) pg.expira = setTimeout(() => { if(!comecou && pg.el === el && pg.estado !== 'pagando'){ pg.intencao = null; prepararPagamento(); } }, restante);
-    el.mount('#zenithPg');
-    pg.el = el;
-  }catch(err){
-    desmontarPg();
-    avisoPg(err.message || 'El pago no está disponible en este momento. Intentalo de nuevo en unos minutos.');
-  }finally{
-    pg.carregando = false;
-  }
-}
-
-// Como reagir a uma falha do formulário (pelo code da Zenith):
-//  corrigir → nada foi enviado ao banco (campo em falta/inválido): o cliente corrige no mesmo formulário
-//  aguardar → o pagamento pode estar em curso (BLIK enviado e o cliente tentou trocar de método;
-//             autorização não confirmada): não cria outra cobrança, espera a confirmação
-//  recusado → recusa real (PIN errado, banco, cartão): formulário novo para tentar de novo
-function reacaoFalha(code, comecou){
-  if(code === 'card_authorization_not_confirmed' || code === 'payment_processing_error') return 'aguardar';
-  if(code === 'element_session_not_ready') return comecou ? 'aguardar' : 'corrigir';
-  if(!comecou && /invalid|required|incomplete|missing|empty/.test(code)) return 'corrigir';
-  return 'recusado';
-}
-
-function novaTentativa(){
-  clearTimeout(pg.vigia);
-  pararPedido();
-  reportarFalha('pagamento_falhou', { checkout: pg.sessao?.reference, erroMensagem: 'Cliente pediu nova tentativa (PIN errado / sem resposta)' });
-  pg.intencao = null;
-  desmontarPg(); hideErroCheckout();
-  prepararPagamento();
+  if(!dadosValidos()){ const m = motivoDados(); avisoPg(m.txt, !!m.campo); btnPagar('bloqueado'); return; }
+  avisoPg('');
+  if(pg.estado !== 'pagando') btnPagar('pronto');
 }
 
 function pagar(){
@@ -2418,22 +2413,11 @@ function pagar(){
   if(!isValidEmail(getCheckoutEmail())){ reportarFalha('email_invalido'); marcarCampo('fEmail', true); showErroCheckout('Ingresá un correo válido.'); document.getElementById('fEmail').focus(); return; }
   if(!nomeValido(getCheckoutNome())){ reportarFalha('nome_invalido'); marcarCampo('fNome', true); showErroCheckout('Ingresá tu nombre y apellido (p. ej. María García).'); document.getElementById('fNome').focus(); return; }
   if(pg.metodo === 'cartao') return pagarCartao();
-  if(!pg.el || pg.assinatura !== assinaturaPedido()){ prepararPagamento(); return; }
-  if(pg.estado !== 'pronto') return;
-  btnPagar('pagando');
-  pg.el.confirm();
-  // se o formulário não responder (ex.: campo em falta dentro dele), volta a liberar o botão
-  clearTimeout(pg.vigia);
-  pg.vigia = setTimeout(()=>{ if(pg.estado === 'pagando' && !pollingInt) document.getElementById('pgAcao').style.display = 'block'; }, 12000);
+  const c = zenCodigo(pg.metodo);
+  if(c) return pagarZenith(c);
 }
 
-// Liga o checkout ao pedido no servidor (o servidor confere na Zenith antes de aceitar)
-function vincular(ref, checkoutId){
-  if(checkoutId && /CHECKOUT_SESSION_ID/.test(checkoutId)) checkoutId = null;
-  fetch('/pagamento/vincular', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reference: ref, checkoutId: checkoutId || undefined }) }).catch(()=>{});
-}
-
-// Pagamento iniciado = compra (Meta + TikTok), uma vez por pedido
+// Pagamento gerado/aprovado = compra (Meta + TikTok), uma vez por pedido
 function dispararCompra(d, email){
   if(window._compras && window._compras[d.id]) return;
   (window._compras ||= {})[d.id] = 1;
@@ -2445,7 +2429,6 @@ function dispararCompra(d, email){
   }
 }
 
-// Mudou o e-mail ou o nome → refaz a sessão (com uma pequena pausa enquanto escreve)
 // ao sair do campo, se o dado estiver errado, o campo fica vermelho
 ['fEmail', 'fNome'].forEach(id => document.getElementById(id)?.addEventListener('blur', ()=>{ const m = motivoDados(); if(m.campo === id) marcarCampo(id, true); }));
 ['fEmail', 'fNome'].forEach(id => document.getElementById(id)?.addEventListener('input', ()=>{ marcarCampo(id, false); hideErroCheckout(); agendarSessao(); }));
@@ -2455,18 +2438,18 @@ function mostrarAguardando(total){
   document.getElementById('esperaAguarda').style.display = 'block';
   document.getElementById('esperaFalhou').style.display = 'none';
   document.getElementById('paymentMethodCard').style.display = 'none';
+  document.getElementById('zenDisplay').style.display = 'none';
   document.getElementById('esperaDisplay').style.display = 'block';
   document.getElementById('esperaDisplay').scrollIntoView({behavior:'smooth',block:'start'});
 }
 function mostrarFalha(){
   pararPedido();
   pg.intencao = null;
-  // ainda no formulário (BLIK enviado e recusado/expirado no banco): avisa ali e abre um formulário novo
-  if(document.getElementById('esperaDisplay').style.display !== 'block'){
-    desmontarPg();
-    showErroCheckout('El pago no se confirmó (por ejemplo, fue rechazado o venció). No se te cobró nada: podés intentarlo de nuevo.');
-    pg.manterErro = true;
-    agendarSessao();
+  ssSet('sh_pg', {});
+  if(document.getElementById('zenDisplay').style.display === 'block'){
+    document.getElementById('zenAguarda').style.display = 'none';
+    document.getElementById('zenJaPaguei').style.display = 'none';
+    document.getElementById('zenFalhou').style.display = 'block';
     return;
   }
   document.getElementById('esperaAguarda').style.display = 'none';
@@ -2474,25 +2457,21 @@ function mostrarFalha(){
   document.getElementById('esperaFalhou').style.display = 'block';
 }
 function pararPedido(){ if(pollingInt){ clearInterval(pollingInt); pollingInt = null; } }
-function voltarAoPagamento(){
-  pararPedido();
-  document.getElementById('esperaDisplay').style.display = 'none';
-  document.getElementById('paymentMethodCard').style.display = 'block';
-}
-function tentarDeNovo(){ voltarAoPagamento(); desmontarPg(); pg.intencao = null; agendarSessao(); }
+function tentarDeNovo(){ trocarMetodo(); }
 
 function irParaAprovado(email){
   pararPedido();
+  ssSet('sh_pg', {});
   document.getElementById('okEmail').textContent = email || 'el correo que indicaste en la compra';
   window.clarity && clarity('event','pagamento_pago');
   goTo('aprovado');
 }
 
-// ── POLLING — o servidor confirma pela Zenith (webhook ou consulta autenticada) ──
+// ── POLLING — o servidor confirma na Zenith/Stripe (webhook assinado ou consulta autenticada) ──
 function startPolling(id, email, intervaloMs){
   if(pollingInt) clearInterval(pollingInt);
   const inicio = Date.now();
-  const limite = 30 * 60 * 1000;
+  const limite = 60 * 60 * 1000; // transferência pode demorar
   const consultar = async ()=>{
     if(Date.now() - inicio > limite){ pararPedido(); return; }
     try{
@@ -2501,18 +2480,28 @@ function startPolling(id, email, intervaloMs){
       if(id !== pedidoId) return; // resposta de um pedido antigo
       if(d.status === 'approved') irParaAprovado(email);
       else if(d.status === 'expired' || d.status === 'rejected') mostrarFalha();
+      else if(d.nextAction && pg.zen && !pg.zen.nextAction){ // os dados da transferência chegaram depois
+        pg.zen.nextAction = d.nextAction; ssSet('sh_pg', pg.zen); mostrarZenith(pg.zen);
+      }
     }catch(_){}
   };
   pollingInt = setInterval(consultar, intervaloMs || 3000);
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && pollingInt) consultar(); });
 }
 
-// Regresso de uma confirmação fora da página (3D Secure, banco): ?retorno=pagamento&ref=…&cs=…
+// Volta de um pagamento fora da página (3D Secure do cartão, link da Zenith) ou recarga da página
+// enquanto uma transferência está pendente (o cliente foi ao app do banco e voltou)
 function retornoPagamento(){
   const q = new URLSearchParams(location.search);
-  if(!/^(pagamento|cartao)$/.test(q.get('retorno') || '') || !q.get('ref')) return;
-  const ref = q.get('ref'), cs = q.get('cs');
   const salvo = ssGet('sh_pg') || {};
+  if(!/^(pagamento|cartao)$/.test(q.get('retorno') || '') || !q.get('ref')){
+    if(salvo.ref && salvo.nextAction !== undefined && salvo.metodo && salvo.metodo !== 'cartao' && Date.now() - (salvo.em || 0) < 60 * 60e3){
+      pedidoId = salvo.ref; pollingInt = -1; goTo('checkout'); pollingInt = null;
+      mostrarZenith(salvo); startPolling(salvo.ref, salvo.email, 4000);
+    }
+    return;
+  }
+  const ref = q.get('ref');
   history.replaceState(null, '', location.pathname);
   pedidoId = ref;
   const cartao = q.get('retorno') === 'cartao';
@@ -2526,7 +2515,6 @@ function retornoPagamento(){
   goTo('checkout');
   mostrarAguardando(salvo.ref === ref ? salvo.total : calcTotalCheckout());
   if(salvo.ref === ref && salvo.email) dispararCompra({ id: ref, total: salvo.total }, salvo.email);
-  if(!cartao) vincular(ref, cs);
   pollingInt = null;
   startPolling(ref, salvo.ref === ref ? salvo.email : '', 3000);
 }
@@ -2568,7 +2556,7 @@ window.goTo = function(s){
       document.getElementById('esperaDisplay').style.display = 'none';
     }
     if(srvCfg.stripe?.pk) carregarStripeJs().catch(()=>{}); // adianta o script do cartão
-    else if(elementsDisponivel()) carregarSdkZenith().catch(()=>{}); // adianta o script do formulário
+
     syncCheckoutReceipt(); // também abre o formulário da Zenith quando os dados estão completos
     if(!window._icFired){
       window._icFired = true;

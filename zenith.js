@@ -31,10 +31,11 @@ export function criarZenith(cfg) {
   const base = (cfg.baseUrl || ZENITH_BASE).replace(/\/$/, '');
   const timeoutMs = cfg.timeoutMs || 20000;
 
-  async function pedido(method, caminho, { body } = {}) {
+  async function pedido(method, caminho, { body, idempotencyKey } = {}) {
     if (!cfg.publicKey || !cfg.secretKey) throw new ZenithError('Credenciais Zenith em falta', { code: 'ZENITH_SEM_CREDENCIAIS' });
     const headers = { 'X-API-Key': cfg.publicKey, 'X-API-Secret': cfg.secretKey, Accept: 'application/json' };
     if (body) headers['Content-Type'] = 'application/json';
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
     let r;
     try {
       r = await fazerFetch(base + caminho, {
@@ -47,7 +48,7 @@ export function criarZenith(cfg) {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
       throw new ZenithError(d.message || d.error || `Zenith respondeu ${r.status}`, {
-        http: r.status, code: d.code || d.error?.code, details: d.missingFields || d.details, incerto: r.status >= 500,
+        http: r.status, code: d.code || d.error?.code, details: d.missingFields || d.details, incerto: r.status >= 500 || r.status === 429,
       });
     }
     return d;
@@ -58,15 +59,27 @@ export function criarZenith(cfg) {
     metodos: ({ country, currency, environment }) =>
       pedido('GET', `/integrations/payment-methods?${new URLSearchParams({ country, currency, environment })}`),
 
+    /**
+     * Cria o checkout (server-to-server). Em retry use a MESMA idempotencyKey e o MESMO payload:
+     * a Zenith devolve o mesmo checkout; chave igual com payload diferente → 409 IDEMPOTENCY_KEY_CONFLICT.
+     * @param {Record<string, unknown>} payload
+     * @param {string} idempotencyKey 8–120 caracteres (UUID por intenção de compra)
+     */
+    criarCheckout: (payload, idempotencyKey) => {
+      if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 120) {
+        return Promise.reject(new ZenithError('Idempotency-Key inválida', { code: 'IDEMPOTENCY_KEY_INVALID' }));
+      }
+      return pedido('POST', '/integrations/checkouts', { body: payload, idempotencyKey });
+    },
+
     /** Estado atual do checkout (pending | authorized | succeeded | failed | canceled | refunded). */
     checkout: id => pedido('GET', `/integrations/checkouts/${encodeURIComponent(id)}`),
 
-    /**
-     * Sessão do Zenith Elements (cartão). Uma sessão por compra; o referenceId fica preso à sessão
-     * (mesmo referenceId com outros dados → 409 ELEMENT_REFERENCE_BINDING_CONFLICT).
-     * @param {Record<string, unknown>} payload deve incluir origin exata autorizada no painel Zenith
-     */
-    sessaoElements: payload => pedido('POST', '/elements/sessions', { body: payload }),
+    /** Atualiza o estado na rota financeira (AR: traz a CVU quando ainda não veio na criação). */
+    refresh: id => pedido('POST', `/integrations/checkouts/${encodeURIComponent(id)}/refresh`),
+
+    /** Informa uma transferência já feita, só quando o checkout pede (confirmationRequired=true). Idempotente. */
+    confirmarTransferencia: id => pedido('POST', `/integrations/checkouts/${encodeURIComponent(id)}/confirm-transfer`),
   };
 }
 
@@ -89,30 +102,6 @@ export function validarWebhook({ rawBody, timestamp, signature, secret, agoraMs 
   return crypto.timingSafeEqual(Buffer.from(recebido), Buffer.from(esperado)) ? { ok: true } : { ok: false, motivo: 'assinatura' };
 }
 
-/**
- * Escolhe a origin do Elements: tem de ser exatamente uma das autorizadas (protocolo + host + porta).
- * @param {string} origemPedido origin de onde a página foi servida
- * @param {string[]} permitidas lista configurada no backend
- * @returns {string|null}
- */
-export function escolherOrigin(origemPedido, permitidas) {
-  let o;
-  try { const u = new URL(origemPedido); o = u.origin; } catch { return null; }
-  return permitidas.find(p => p === o) || null;
-}
-
-/** Normaliza a lista de origins do ambiente: só origins HTTPS (ou http://localhost) sem path. */
-export function lerOrigins(valor) {
-  return String(valor || '').split(',').map(v => v.trim()).filter(Boolean).filter(v => {
-    if (v.includes('*')) return false; // sem curingas: a origin tem de ser exata
-    try {
-      const u = new URL(v);
-      const local = u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
-      return (u.protocol === 'https:' || local) && u.origin === v.replace(/\/$/, '');
-    } catch { return false; }
-  }).map(v => v.replace(/\/$/, ''));
-}
-
 /** Estado público da Zenith → estado que a página entende. */
 export function mapearEstado(s) {
   switch (String(s || '').toLowerCase()) {
@@ -122,4 +111,38 @@ export function mapearEstado(s) {
     case 'refunded': return 'refunded';
     default: return 'pending'; // pending, authorized, processing
   }
+}
+
+/**
+ * Só deixa passar para o browser os campos públicos de cada nextAction devolvida pela Zenith
+ * (nada de URLs inventadas; só https; só textos e números).
+ * @param {any} na
+ */
+export function nextActionPublica(na) {
+  if (!na || typeof na !== 'object') return null;
+  const str = v => (typeof v === 'string' && v.length <= 2000 ? v : undefined);
+  let base;
+  switch (na.type) {
+    case 'redirect': base = { type: 'redirect', url: /^https:\/\//.test(na.url || '') ? na.url : undefined }; break;
+    case 'qr_code': case 'voucher': base = { type: na.type, code: str(na.code), reference: str(na.reference) }; break;
+    case 'bank_transfer': {
+      const det = {};
+      if (na.details && typeof na.details === 'object') {
+        for (const [k, v] of Object.entries(na.details).slice(0, 20)) {
+          if ((typeof v === 'string' || typeof v === 'number') && String(v).length <= 200) det[String(k).slice(0, 40)] = String(v);
+        }
+      }
+      base = { type: 'bank_transfer', details: det };
+      break;
+    }
+    case 'app_approval': base = { type: 'app_approval', app: str(na.app) }; break;
+    default: base = { type: String(na.type || 'desconhecido').slice(0, 40) };
+  }
+  const exp = str(na.presentation?.expiresAt) || str(na.expiresAt);
+  if (exp) base.expiresAt = exp;
+  const i = na.instructions;
+  if (i && typeof i === 'object') {
+    base.instructions = { title: str(i.title), steps: Array.isArray(i.steps) ? i.steps.filter(x => typeof x === 'string').slice(0, 10) : [] };
+  }
+  return base;
 }

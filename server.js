@@ -1,8 +1,8 @@
 // Tu Historia (AR) — servidor do funil (Express)
 // Roda local (npm start) e na Vercel (export default app).
 //   GET  /config            preços, pixels e métodos liberados
-//   POST /criar-sessao-pagamento  sessão do Zenith Elements (transferência, QR, Mercado Pago… o que a conta liberar)
-//   POST /pagamento/vincular      liga o checkout pago ao pedido (conferido na Zenith)
+//   POST /pagamento/zenith         cria o checkout na Zenith Payments API (transferência CVU e o que a conta liberar)
+//   POST /pagamento/zenith/confirmar  "ya transferí" (só quando a Zenith pede confirmação manual)
 //   POST /pagamento/cartao        cartão pela Stripe: cria o PaymentIntent (valor calculado aqui)
 //   GET  /status/:id        estado do pedido (approved | pending | expired | rejected)
 //   POST /webhooks/zenith   avisos da Zenith (assinados, ou confirmados por consulta se não houver secret)
@@ -17,7 +17,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { criarZenith, validarWebhook, mapearEstado, ZenithError, escolherOrigin, lerOrigins } from './zenith.js';
+import { criarZenith, validarWebhook, mapearEstado, ZenithError, nextActionPublica } from './zenith.js';
 import { criarStripe, validarWebhookStripe, mapearEstadoStripe } from './stripe.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,7 +31,7 @@ const ZENITH_ENV    = env.ZENITH_ENV === 'sandbox' ? 'sandbox' : 'production';
 // Opcional. Com secret: valida a assinatura HMAC. Sem secret: o webhook só serve de aviso e o estado
 // é sempre confirmado por consulta autenticada à Zenith (o corpo recebido não é confiável).
 const webhookSecret = () => env.ZENITH_WEBHOOK_SECRET || '';
-const PIXEL_ID      = '1594585312427182';        // Meta
+const PIXEL_ID      = '1136623139157824';        // Meta
 const TIKTOK_PIXEL  = 'DC26VD3C77U8S1HK5NHG';    // TikTok
 const META_TOKEN    = env.META_TOKEN || '';      // token da API de Conversões (opcional)
 const ADMIN_SENHA   = env.ADMIN_SENHA || '';     // senha do /admin
@@ -43,11 +43,8 @@ const REDIS_TOKEN   = (KV_PREFIXO != null ? env[KV_PREFIXO + 'KV_REST_API_TOKEN'
 // Credenciais só do ambiente, nunca no código nem nos logs
 const zenith = criarZenith({ publicKey: env.ZENITH_PUBLIC_KEY || '', secretKey: env.ZENITH_SECRET_KEY || '', timeoutMs: 20000 });
 const TEM_ZENITH = !!(env.ZENITH_PUBLIC_KEY && env.ZENITH_SECRET_KEY);
-// Zenith Elements: origins HTTPS exatas autorizadas no painel Zenith (separadas por vírgula)
-// O domínio do site entra sempre; ZENITH_ELEMENTS_ORIGIN acrescenta outros (o mesmo tem de estar autorizado no painel Zenith)
-const SITE_ORIGIN = 'https://tulibritooficial.vercel.app';
-const elementsOrigins = () => [...new Set([SITE_ORIGIN, ...lerOrigins(env.ZENITH_ELEMENTS_ORIGIN || '')])];
-const ELEMENTS_SDK = 'https://api.zenithworld.com.br/elements/sdk.js';
+// Endereço público do site (returnUrl / cancelUrl da Zenith). Fixo: nunca vem do pedido do browser.
+const SITE_URL = (env.SITE_URL || 'https://tulibritooficial.vercel.app').replace(/\/$/, '');
 
 // Stripe (cartão). Chaves só do ambiente; o browser recebe a publishable key e o client_secret.
 const STRIPE_SK      = env.STRIPE_SECRET_KEY || '';
@@ -283,9 +280,9 @@ async function registrarStatus(pedido, status, origem) {
 }
 
 // Consulta autenticada GET /integrations/checkouts/:id (servidor → Zenith)
-const ehSessao = p => p?.metodo === 'elements' || p?.metodo === 'card';
+const ehZenith = p => p?.metodo === 'zenith' || p?.metodo === 'elements' || p?.metodo === 'card';
 const ehStripe = p => p?.metodo === 'cartao';
-const ehDesteSite = p => ehSessao(p) || ehStripe(p);
+const ehDesteSite = p => ehZenith(p) || ehStripe(p);
 
 // O PaymentIntent tem de bater com o pedido guardado antes de liberar qualquer coisa
 function confereStripe(pedido, pi) {
@@ -318,8 +315,8 @@ async function consultarStripe(pedido) {
 
 async function consultarCheckout(pedido) {
   if (ehStripe(pedido)) return consultarStripe(pedido);
-  const cid = pedido.checkoutId || (ehSessao(pedido) ? null : pedido.id);
-  if (!cid) return 'pending'; // sessão ainda sem checkout ligado (cliente não confirmou o pagamento)
+  const cid = pedido.checkoutId;
+  if (!cid) return 'pending'; // pedido antigo do Elements sem checkout ligado
   const r = await zenith.checkout(cid);
   const estadoBruto = r.payment?.status || r.checkout?.status;
   let status = mapearEstado(estadoBruto);
@@ -337,26 +334,6 @@ async function consultarCheckout(pedido) {
     }
   }
   return status;
-}
-
-// Liga o checkout criado pelo Elements ao pedido. Só aceita se a Zenith, consultada
-// pelo servidor, devolver a mesma referência, valor e moeda do pedido guardado.
-async function vincularCheckout(pedido, checkoutId) {
-  if (pedido.checkoutId) return pedido.checkoutId === checkoutId;
-  if (!/^[A-Za-z0-9_-]{6,120}$/.test(String(checkoutId || ''))) return false;
-  let r;
-  try { r = await zenith.checkout(checkoutId); } catch (e) { log('[elements] vincular falhou', e.message); return false; }
-  const ck = r.checkout || {};
-  const div = ck.referenceId !== pedido.reference ? 'referenceId' : confere(pedido, ck);
-  if (div) {
-    if (avisoUmaVez('vinc:' + pedido.id)) await registrarLog('erro', 'checkout_divergente', { ...resumoPedido(pedido), campo: div, mensagem: 'Checkout não confere com o pedido — não foi ligado' });
-    return false;
-  }
-  pedido.checkoutId = checkoutId;
-  const usado = [r.method?.code, r.payment?.method?.code, r.payment?.method, r.payment?.paymentMethod, r.checkout?.paymentMethod].find(v => typeof v === 'string');
-  if (usado) pedido.metodoPago = usado.toLowerCase();
-  await store.atualizar(pedido);
-  return true;
 }
 
 // Cache curto do status por pedido: vários polls seguidos geram uma só consulta
@@ -458,7 +435,7 @@ async function webhookZenith(req, res) {
         return res.sendStatus(200);
       }
       if (pedido.status === 'pago') return res.sendStatus(200);
-      if (ehSessao(pedido) && !(await vincularCheckout(pedido, checkoutId))) return res.sendStatus(200);
+      if (pedido.checkoutId !== checkoutId) return res.sendStatus(200); // só o checkout deste pedido
       await marcarGerado(pedido, null, 'webhook');
       if ((ultimaConsultaWh.get(checkoutId) || 0) > Date.now() - 3000) return res.sendStatus(200);
       ultimaConsultaWh.set(checkoutId, Date.now());
@@ -473,7 +450,6 @@ async function webhookZenith(req, res) {
     if (!eventId) return res.sendStatus(400);
     if (await store.eventoVisto(eventId)) return res.sendStatus(200); // repetido: já processado
     const pedido = (d.checkoutId ? await store.get(d.checkoutId) : null) || (d.referenceId ? await store.get(String(d.referenceId)) : null);
-    if (ehSessao(pedido) && !pedido.checkoutId && d.checkoutId && !confere(pedido, d)) { pedido.checkoutId = String(d.checkoutId); await store.atualizar(pedido); }
     if (!pedido) {
       await registrarLog('aviso', 'webhook_desconhecido', { evento: tipo, pedido: d.checkoutId, eventId });
     } else {
@@ -482,7 +458,7 @@ async function webhookZenith(req, res) {
         await registrarLog('erro', 'webhook_divergente', { ...resumoPedido(pedido), evento: tipo, campo: div, eventId, mensagem: 'Evento não confere com o pedido — ignorado' });
       } else {
         await registrarLog('info', 'webhook', { evento: tipo, pedido: pedido.id, status: d.status, eventId, codigo: d.failureCode, mensagem: d.failureMessage });
-        if (ehSessao(pedido)) await marcarGerado(pedido, null, 'webhook');
+        if (ehZenith(pedido)) await marcarGerado(pedido, null, 'webhook');
         let status = null;
         if (EVENTOS_PAGO.has(tipo)) status = 'approved';
         else if (EVENTOS_FALHOU[tipo]) status = EVENTOS_FALHOU[tipo];
@@ -561,8 +537,7 @@ app.get('/config', async (req, res) => {
     produto: PRODUTO, moeda: MOEDA, pais: PAIS,
     precos: PRECOS, orderBump: ORDER_BUMP, orderBumpCartinha: ORDER_BUMP_CARTINHA,
     pixelId: PIXEL_ID, tiktokPixelId: TIKTOK_PIXEL,
-    metodos,
-    elements: { origins: elementsOrigins(), sdk: ELEMENTS_SDK },
+    metodos: metodos.filter(codigoOk),
     stripe: TEM_STRIPE ? { pk: STRIPE_PK } : null,
   });
 });
@@ -575,13 +550,19 @@ const MSG = {
   indisponivelPg: 'El pago no está disponible en este momento. Intentalo de nuevo en unos minutos.',
 };
 
-// ─────────────────────────── Pagamento (Zenith Elements) ───────────────────────────
-// O formulário da Zenith mostra os métodos liberados na conta (Mercado Pago, QR, DEBIN, CVU, cartão).
-// O browser recebe só elementSessionId, clientToken, elementUrl e expiresAt.
-// Os dados de pagamento ficam nos campos seguros da Zenith e nunca passam por aqui.
-app.post('/criar-sessao-pagamento', async (req, res) => {
+// ─────────────────────────── Pagamento Zenith (Payments API, server-to-server) ───────────────────────────
+// A página escolhe um código que o catálogo da conta devolveu (ex.: bank-transfer). O servidor calcula o valor,
+// cria o checkout com uma Idempotency-Key (UUID) guardada por intenção e devolve ao browser só a ação pública
+// (CVU, QR, link…). Retry da mesma intenção = mesma chave + mesmo payload → a Zenith devolve o mesmo checkout.
+// O pedido só fica pago pelo webhook assinado (ou consulta autenticada); nunca pelo browser.
+const codigoOk = c => typeof c === 'string' && /^[a-z0-9-]{2,40}$/.test(c) && c !== 'card';
+function respostaZenith(pedido) {
+  return { reference: pedido.reference, total: pedido.total, metodo: pedido.metodoPago, nextAction: pedido.nextAction || null, confirmacao: !!pedido.confirmacao };
+}
+app.post('/pagamento/zenith', async (req, res) => {
   const t0 = Date.now();
   const b = req.body || {};
+  const codigo = codigoOk(b.metodo) ? b.metodo : null;
   const quizData = typeof b.quizData === 'object' && b.quizData ? b.quizData : {};
   const flags = { obExtras: !!b.obExtras, obCartinha: !!b.obCartinha, addon_colorir: !!b.addon_colorir, addon_expressa: !!b.addon_expressa };
   const amount = calcularTotalGr({ quizData, ...flags });
@@ -589,104 +570,103 @@ app.post('/criar-sessao-pagamento', async (req, res) => {
   const email = String(b.email || '').trim().toLowerCase();
   const nome = normalizarNome(b.nome);
   const intentId = String(b.intentId || '');
-  const ctx = { email: corta(email), cliente: corta(b.nome), crianca: corta(quizData.child_name_full), total };
+  const ctx = { metodo: codigo, email: corta(email), cliente: corta(b.nome), crianca: corta(quizData.child_name_full), total };
 
-  if (!/^[A-Za-z0-9_-]{8,80}$/.test(intentId)) return res.status(400).json({ erro: MSG.geral });
+  if (!codigo || !/^[A-Za-z0-9_-]{8,80}$/.test(intentId)) return res.status(400).json({ erro: MSG.geral });
   if (!isEmail(email)) { await registrarFalha(req, 'email_invalido', { ...ctx, mensagem: 'E-mail inválido (servidor)' }); return res.status(400).json({ code: 'EMAIL_INVALIDO', erro: MSG.email }); }
   if (!nome) { await registrarFalha(req, 'nome_invalido', { ...ctx, mensagem: 'Nome e apelido inválidos (servidor)' }); return res.status(400).json({ code: 'NOME_INVALIDO', erro: MSG.nome }); }
   if (!TEM_ZENITH) { await registrarFalha(req, 'sem_chave', { ...ctx, mensagem: 'ZENITH_PUBLIC_KEY / ZENITH_SECRET_KEY não configuradas' }); return res.status(503).json({ erro: MSG.indisponivelPg }); }
 
-  // Origin: a da página tem de estar na lista autorizada (nunca se usa uma origin vinda do browser sem conferir)
-  const origin = escolherOrigin(`${req.protocol}://${req.get('host')}`, elementsOrigins());
-  if (!origin) {
-    await registrarFalha(req, 'origin_nao_autorizada', { ...ctx, codigo: 'ORIGIN_NOT_ALLOWED', mensagem: `Origin ${req.protocol}://${req.get('host')} não está em ZENITH_ELEMENTS_ORIGIN` });
-    return res.status(403).json({ code: 'ORIGIN_NOT_ALLOWED', erro: MSG.indisponivelPg });
-  }
-
+  // Disponibilidade em runtime: só um código devolvido para AR/ARS/ambiente, dentro dos limites publicados
   const [catR, intentR] = await Promise.allSettled([catalogo(), store.intent(intentId)]);
   if (catR.status === 'rejected') { await registrarFalha(req, 'zenith_sem_resposta', { ...ctx, mensagem: 'Catálogo indisponível: ' + catR.reason?.message }); return res.status(503).json({ erro: MSG.indisponivelPg }); }
-  const cat = catR.value;
-  if (!metodosLiberados(cat).length) {
-    await registrarFalha(req, 'metodo_indisponivel', { ...ctx, mensagem: `Nenhum método liberado para ${PAIS}/${MOEDA}/${ZENITH_ENV}` });
+  const item = (catR.value?.items || []).find(i => i.code === codigo);
+  if (!item) { await registrarFalha(req, 'metodo_indisponivel', { ...ctx, mensagem: `${codigo} não está liberado para ${PAIS}/${MOEDA}/${ZENITH_ENV}` }); return res.status(422).json({ erro: MSG.indisponivelPg }); }
+  const lim = item.amountLimits || {};
+  if ((lim.minimumAmount && amount < lim.minimumAmount) || (lim.maximumAmount && amount > lim.maximumAmount)) {
+    await registrarFalha(req, 'metodo_indisponivel', { ...ctx, mensagem: `Valor fora da faixa do método (${lim.minimumAmountFormatted || lim.minimumAmount} – ${lim.maximumAmountFormatted || lim.maximumAmount})` });
     return res.status(422).json({ erro: MSG.indisponivelPg });
   }
 
-  // Uma sessão por tentativa: o mesmo intentId (retry) devolve a mesma sessão enquanto não expirar
+  // Uma intenção = uma chave + um payload, guardados antes de chamar a Zenith (retry nunca duplica)
+  const assinatura = sha256(JSON.stringify([codigo, amount, email, nome]));
   let intent = intentR.status === 'fulfilled' ? intentR.value : null;
-  const novaRef = () => 'sh-ar-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
-  const assinatura = sha256(JSON.stringify([amount, email, nome, origin]));
   if (intent && intent.hash !== assinatura) return res.status(409).json({ code: 'INTENCAO_ALTERADA', erro: MSG.geral });
-  if (intent?.sessao && Date.parse(intent.sessao.expiresAt || 0) > Date.now() + 60e3) return res.json(intent.sessao);
-  const reference = intent?.reference && !intent.sessao ? intent.reference : novaRef();
-  intent = { hash: assinatura, reference, criadoEm: new Date().toISOString() };
-  const guardandoIntent = store.salvarIntent(intentId, intent).catch(e => log('[intent] erro ao guardar', e.message));
-
-  const payload = {
-    referenceId: reference, amount, currency: MOEDA, country: PAIS, environment: ZENITH_ENV, origin,
-    customerName: nome, customerEmail: email,
-    returnUrl: `${origin}/?retorno=pagamento&ref=${reference}&cs={CHECKOUT_SESSION_ID}`, cancelUrl: `${origin}/?cancelado=1`,
-  };
+  if (intent?.resposta) {
+    const p = await store.get(intent.resposta.reference).catch(() => null);
+    return res.json(p ? respostaZenith(p) : intent.resposta);
+  }
+  if (!intent) {
+    const reference = 'sh-ar-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
+    intent = {
+      hash: assinatura, reference, chave: crypto.randomUUID(), criadoEm: new Date().toISOString(),
+      payload: {
+        amount, currency: MOEDA, country: PAIS, environment: ZENITH_ENV, paymentMethod: codigo, referenceId: reference,
+        customerName: nome, customerEmail: email,
+        returnUrl: `${SITE_URL}/?retorno=pagamento&ref=${reference}`, cancelUrl: `${SITE_URL}/?cancelado=1`,
+        metadata: { customerName: nome, customerEmail: email },
+      },
+    };
+    await store.salvarIntent(intentId, intent);
+  }
+  const { reference, payload, chave } = intent;
 
   let r; const tZ = Date.now();
   for (let tentativa = 1; ; tentativa++) {
-    try { r = await zenith.sessaoElements(payload); break; }
+    try { r = await zenith.criarCheckout(payload, chave); break; }
     catch (e) {
-      if (e instanceof ZenithError && e.incerto && tentativa < 2) { await espera(800); continue; } // mesmo referenceId
+      if (e instanceof ZenithError && e.incerto && tentativa < 2) { await espera(800); continue; } // mesma chave e mesmo payload
       const code = e.code;
-      const tipo = code === 'ORIGIN_NOT_ALLOWED' ? 'origin_nao_autorizada' : e.incerto ? 'zenith_sem_resposta' : 'sessao_falhou';
-      await registrarFalha(req, tipo, { ...ctx, reference, http: e.http, codigo: corta(code, 60), mensagem: corta(e.message, 300) });
+      await registrarFalha(req, e.incerto ? 'zenith_sem_resposta' : 'zenith_recusou', { ...ctx, reference, http: e.http, codigo: corta(code, 60),
+        mensagem: corta(e.message, 300) + (Array.isArray(e.details) && e.details.length ? ' · campos: ' + e.details.join(', ') : '') });
+      // resultado incerto: a intenção fica guardada; o retry da página usa a mesma chave e não duplica
+      if (e.incerto) return res.status(502).json({ code: 'INCERTO', erro: MSG.rede });
       if (code === 'CUSTOMER_EMAIL_INVALID') return res.status(400).json({ code: 'EMAIL_INVALIDO', erro: MSG.email });
       if (code === 'CUSTOMER_NAME_INVALID' || code === 'CUSTOMER_NAME_REQUIRED') return res.status(400).json({ code: 'NOME_INVALIDO', erro: MSG.nome });
-      if (code === 'ELEMENT_REFERENCE_BINDING_CONFLICT') return res.status(409).json({ code: 'INTENCAO_ALTERADA', erro: MSG.geral });
-      if (e.incerto) return res.status(502).json({ code: 'INCERTO', erro: MSG.rede });
-      if (code === 'ORIGIN_NOT_ALLOWED') return res.status(403).json({ code: 'ORIGIN_NOT_ALLOWED', erro: MSG.indisponivelPg });
+      if (code === 'IDEMPOTENCY_KEY_CONFLICT') { await store.salvarIntent(intentId, { hash: 'descartada' }).catch(() => {}); return res.status(409).json({ code: 'INTENCAO_ALTERADA', erro: MSG.geral }); }
       return res.status(502).json({ erro: MSG.indisponivelPg });
     }
   }
 
-  const msZenith = Date.now() - tZ;
-  await guardandoIntent;
-  const https = v => (typeof v === 'string' && /^https:\/\//.test(v) ? v : undefined);
-  const sessao = {
-    reference, total, origin,
-    elementSessionId: r.elementSessionId, clientToken: r.clientToken, elementUrl: https(r.elementUrl), expiresAt: r.expiresAt,
-  };
-  if (!sessao.elementSessionId || !sessao.clientToken || !sessao.elementUrl) {
-    await registrarFalha(req, 'sessao_falhou', { ...ctx, reference, mensagem: 'Resposta da sessão Elements sem os campos esperados' });
+  const ck = r.checkout || {};
+  const div = !ck.id ? 'checkout.id' : ck.referenceId !== reference ? 'referenceId' : confere({ reference, amount, currency: MOEDA }, ck);
+  if (div) {
+    await registrarFalha(req, 'zenith_recusou', { ...ctx, reference, mensagem: `Checkout devolvido não confere com o pedido (${div})` });
     return res.status(502).json({ erro: MSG.indisponivelPg });
   }
-
   const pedido = {
-    id: reference, reference, metodo: 'elements', status: 'pendente', amount, currency: MOEDA, total, email, nome,
-    checkoutId: null, elementSessionId: r.elementSessionId,
+    id: reference, reference, metodo: 'zenith', metodoPago: codigo, status: 'pendente', amount, currency: MOEDA, total, email, nome,
+    checkoutId: String(ck.id), nextAction: nextActionPublica(r.nextAction), confirmacao: !!(r.confirmationRequired || r.nextAction?.confirmationRequired),
     ...flags, quizData, utms: b.utms || {}, fbp: b.fbp || null, fbc: b.fbc || null, criadoEm: new Date().toISOString(),
     ip: clientIp(req) || null, ua: corta(req.get('user-agent'), 300) || null, pagina: corta(req.get('referer'), 300) || null,
   };
+  const resposta = respostaZenith(pedido);
   const extras = [flags.addon_colorir && 'Colorir', flags.addon_expressa && 'Expressa', flags.obExtras && '+2 Histórias', flags.obCartinha && 'Cartinha'].filter(Boolean).join(', ');
-  // grava o pedido, a sessão e o log de uma vez (em paralelo)
   await comTimeout(Promise.all([
     store.salvar(pedido).catch(e => log('[pedidos] ERRO ao guardar:', e.message, pedido.id)),
-    store.salvarIntent(intentId, { ...intent, sessao }).catch(e => log('[intent] erro', e.message)),
-    registrarLog('info', 'sessao_aberta', { ...resumoPedido(pedido), extras, origem_utm: b.utms?.utm_source, ip: clientIp(req),
-      mensagem: `Servidor ${Date.now() - t0} ms (Zenith ${msZenith} ms)` }),
+    store.salvarIntent(intentId, { ...intent, resposta: { reference } }).catch(e => log('[intent] erro', e.message)),
+    registrarLog('info', 'checkout_criado', { ...resumoPedido(pedido), metodo: codigo, extras, origem_utm: b.utms?.utm_source, ip: clientIp(req),
+      mensagem: `Servidor ${Date.now() - t0} ms (Zenith ${Date.now() - tZ} ms)${pedido.nextAction ? '' : ' · dados da transferência ainda a caminho'}` }),
   ]), 5000);
-  res.json(sessao);
+  res.json(resposta);
+  // regra do dono: pagamento gerado = compra no Facebook (uma vez por pedido)
+  marcarGerado(pedido, req, 'gerado').catch(e => log('[gerado] erro', e.message));
 });
 
-// Quando o pagamento é iniciado/aceite no browser: liga o checkout ao pedido (conferido na Zenith) e
-// envia a compra à Meta. O pedido continua pendente até a Zenith dizer succeeded.
-app.post('/pagamento/vincular', async (req, res) => {
+// "Ya transferí": só quando a Zenith pediu confirmação manual (confirmationRequired). Não marca como pago.
+app.post('/pagamento/zenith/confirmar', async (req, res) => {
   const ref = String(req.body?.reference || '');
-  const checkoutId = String(req.body?.checkoutId || '');
   if (!/^[A-Za-z0-9_-]{6,120}$/.test(ref)) return res.status(400).json({});
   const pedido = await store.get(ref).catch(() => null);
-  if (!pedido || !ehSessao(pedido)) return res.status(404).json({});
-  const ok = checkoutId ? await vincularCheckout(pedido, checkoutId) : !!pedido.checkoutId;
-  // Sem checkoutId (o formulário da Zenith avisou "BLIK enviado / redirecionando ao banco" sem o id):
-  // conta como pagamento gerado na mesma — o pedido continua pendente até a Zenith confirmar.
-  // Com um checkoutId que não confere, não conta.
-  if (ok || !checkoutId) await marcarGerado(pedido, req, ok ? 'site' : 'site (sem id do checkout)');
-  res.json({ ligado: ok });
+  if (!pedido || pedido.metodo !== 'zenith' || !pedido.checkoutId || !pedido.confirmacao) return res.status(404).json({});
+  try {
+    await zenith.confirmarTransferencia(pedido.checkoutId);
+    await registrarLog('info', 'transferencia_informada', { ...resumoPedido(pedido), mensagem: 'Cliente informou que transferiu (confirm-transfer)' });
+    res.json({ ok: true });
+  } catch (e) {
+    await registrarFalha(req, 'zenith_recusou', { ...resumoPedido(pedido), http: e.http, codigo: corta(e.code, 60), mensagem: 'confirm-transfer: ' + corta(e.message, 200) });
+    res.status(502).json({ erro: MSG.rede });
+  }
 });
 
 // ─────────────────────────── Cartão (Stripe Payment Element) ───────────────────────────
@@ -788,9 +768,17 @@ app.get('/status/:id', async (req, res) => {
     if (!pedido) return res.status(404).json({ status: 'not_found' });
     if (pedido.status === 'pago') { cacheStatus(id, 'approved', 10 * 60e3); return res.json({ status: 'approved' }); }
     const status = await consultarCheckout(pedido);
-    cacheStatus(id, status, status === 'pending' ? 4000 : 10 * 60e3);
+    // AR: a CVU pode chegar depois da criação — com o pedido pendente e sem dados, pede o refresh à Zenith
+    if (status === 'pending' && pedido.metodo === 'zenith' && !pedido.nextAction && pedido.checkoutId) {
+      try {
+        const r = await zenith.refresh(pedido.checkoutId);
+        const na = nextActionPublica(r.nextAction);
+        if (na) { pedido.nextAction = na; await store.atualizar(pedido); }
+      } catch (e) { if (avisoUmaVez('refresh:' + id)) await registrarLog('aviso', 'zenith_consulta', { pedido: id, http: e.http, codigo: e.code, mensagem: 'refresh: ' + e.message }); }
+    }
+    if (!(status === 'pending' && pedido.metodo === 'zenith' && !pedido.nextAction)) cacheStatus(id, status, status === 'pending' ? 4000 : 10 * 60e3);
     await registrarStatus(pedido, status, 'consulta');
-    res.json({ status: status === 'refunded' ? 'rejected' : status });
+    res.json({ status: status === 'refunded' ? 'rejected' : status, ...(pedido.metodo === 'zenith' && status === 'pending' ? { nextAction: pedido.nextAction || null } : {}) });
   } catch (e) {
     log('[zenith] erro ao consultar', id, e.message);
     if (avisoUmaVez('consulta:' + id)) await registrarLog('aviso', 'zenith_consulta', { pedido: id, http: e.http, codigo: e.code, mensagem: e.message });
@@ -855,7 +843,7 @@ async function conferirPendentes() {
       const pedido = await store.get(id);
       // pedidos de outra moeda (dados antigos no banco) não são consultados na Zenith
       if (!pedido || pedido.currency !== MOEDA || !ehDesteSite(pedido)) return store.encerrar(id, 'expired');
-      if (ehSessao(pedido) && !pedido.checkoutId && Date.now() - criado > 3600e3) return store.encerrar(id, 'expired');
+      if (ehZenith(pedido) && !pedido.checkoutId && Date.now() - criado > 3600e3) return store.encerrar(id, 'expired');
       const s = await consultarCheckout(pedido);
       // cartão aberto e não pago (ou recusado e abandonado) há mais de 1 h: encerra
       if (ehStripe(pedido) && s === 'pending' && Date.now() - criado > 3600e3) return registrarStatus(pedido, pedido.motivoFalha ? 'rejected' : 'expired', 'admin');
@@ -878,7 +866,6 @@ app.get('/api/admin/pedidos', exigeSessao, async (req, res) => {
         const d = await zenith.metodos({ country: PAIS, currency: MOEDA, environment: ZENITH_ENV });
         catalogoCache = { ate: Date.now() + 10 * 60e3, dados: d };
         zen.metodos = metodosLiberados(d);
-        zen.origins = elementsOrigins();
         zen.conflitos = Array.isArray(d.conflicts) ? d.conflicts.map(c => c.code || c).slice(0, 10) : [];
       } catch (e) { zen.erro = [e.http && 'HTTP ' + e.http, e.code, e.message].filter(Boolean).join(' · '); }
     }

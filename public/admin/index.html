@@ -341,7 +341,7 @@ button{cursor:pointer}
     checkout_divergente: 'Checkout não confere com o pedido', sem_chave: 'Chave de pagamento em falta',
     webhook: 'Webhook da Zenith', webhook_invalido: 'Webhook com assinatura inválida', webhook_divergente: 'Webhook não confere com o pedido',
     webhook_desconhecido: 'Webhook de pedido desconhecido', meta_capi: 'Erro na API da Meta',
-    cartao_aberto: 'Cartão: cobrança criada (Stripe)', cobranca_falhou: 'Stripe recusou criar o pagamento', stripe_sem_resposta: 'Sem resposta da Stripe', stripe_js: 'Formulário do cartão não carregou', pagamento_divergente: 'Pagamento não confere com o pedido',
+    checkout_criado: 'Transferência gerada (Zenith)', transferencia_informada: 'Cliente disse que transferiu', cartao_aberto: 'Cartão: cobrança criada (Stripe)', cobranca_falhou: 'Stripe recusou criar o pagamento', stripe_sem_resposta: 'Sem resposta da Stripe', stripe_js: 'Formulário do cartão não carregou', pagamento_divergente: 'Pagamento não confere com o pedido',
     admin_login: 'Entrada no painel', admin_senha_errada: 'Senha errada no painel', admin_bloqueado: 'Painel bloqueado',
   };
   const NIVEL = { erro: 'Erro', aviso: 'Aviso', sucesso: 'Pagamento', info: 'Info' };
@@ -452,7 +452,7 @@ button{cursor:pointer}
     if (!z.chaves) txt = 'Zenith: chaves não configuradas. Cadastre <code>ZENITH_PUBLIC_KEY</code> e <code>ZENITH_SECRET_KEY</code> na Vercel e faça redeploy. Até lá o checkout mostra "pagamento indisponível".';
     else if (z.erro) txt = `Zenith: a consulta dos métodos falhou — <code>${esc(z.erro)}</code>. Confirme se as chaves estão certas e liberadas para <code>${esc(z.ambiente)}</code>.`;
     else if (!z.metodos.length) txt = `Zenith: as chaves funcionam, mas nenhum método está liberado para ${esc(z.pais)}/${esc(z.moeda)}/${esc(z.ambiente)}${z.conflitos?.length ? ` · em conflito: ${z.conflitos.map(c => `<code>${esc(c)}</code>`).join(' ')}` : ''}. Peça à Zenith para liberar.`;
-    else { cls = 'ok'; txt = `Zenith ligada · ${esc(z.ambiente)} · métodos: ${lista} · webhook ${z.webhookAssinado ? 'com assinatura' : 'sem secret (confirmação por consulta)'} · origin ${(z.origins || []).map(o => `<code>${esc(o)}</code>`).join(' ') || '<code>nenhuma</code>'}`; }
+    else { cls = 'ok'; txt = `Zenith ligada · ${esc(z.ambiente)} · métodos: ${lista} · webhook ${z.webhookAssinado ? 'com assinatura' : 'sem secret (confirmação por consulta)'} · Payments API (sem Elements)`; }
     el.className = 'zen ' + cls; el.innerHTML = txt; el.hidden = false;
   }
   // Estado da Stripe (cartão)
