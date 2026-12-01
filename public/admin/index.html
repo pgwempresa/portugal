@@ -224,6 +224,7 @@ button{cursor:pointer}
   <main class="wrap">
     <div class="aviso" id="aviso" hidden></div>
     <div class="zen" id="zenEstado" hidden></div>
+    <div class="zen" id="stripeEstado" hidden></div>
 
     <div class="toolbar">
       <div class="seg" id="periodos" role="group" aria-label="Período">
@@ -322,8 +323,9 @@ button{cursor:pointer}
   const TIPO_FALHA = {
     email_invalido: 'E-mail inválido', nome_invalido: 'Nome e apelido inválidos', pagamento_falhou: 'Pagamento não concluído',
     sessao_falhou: 'Formulário de pagamento falhou', sessao_origin: 'Página fora da origin autorizada', zenith_recusou: 'Zenith recusou', zenith_sem_resposta: 'Sem resposta da Zenith',
-    metodo_indisponivel: 'Método não liberado', sem_chave: 'Chave Zenith em falta',
+    metodo_indisponivel: 'Método não liberado', sem_chave: 'Chave de pagamento em falta',
     origin_nao_autorizada: 'Origin não autorizada',
+    cobranca_falhou: 'Stripe recusou criar o pagamento', stripe_sem_resposta: 'Sem resposta da Stripe', stripe_js: 'Formulário do cartão não carregou',
   };
   const CAB_PEDIDOS = '<span>Data</span><span>Criança</span><span>Cliente</span><span>Extras</span><span class="dir">Total</span><span class="dir">Estado</span>';
   const CAB_FALHAS = '<span>Data</span><span>Falha</span><span>Cliente</span><span>Detalhe</span><span class="dir">Total</span>';
@@ -336,9 +338,10 @@ button{cursor:pointer}
     email_invalido: 'E-mail inválido', nome_invalido: 'Nome e apelido inválidos', pagamento_falhou: 'Pagamento não concluído no formulário',
     sessao_falhou: 'Formulário de pagamento falhou', sessao_origin: 'Página fora da origin autorizada', zenith_recusou: 'Zenith recusou o checkout', zenith_sem_resposta: 'Zenith sem resposta',
     zenith_consulta: 'Falha ao consultar a Zenith', zenith_catalogo: 'Catálogo da Zenith indisponível', metodo_indisponivel: 'Método de pagamento não liberado na conta',
-    checkout_divergente: 'Checkout não confere com o pedido', sem_chave: 'Chave Zenith em falta',
+    checkout_divergente: 'Checkout não confere com o pedido', sem_chave: 'Chave de pagamento em falta',
     webhook: 'Webhook da Zenith', webhook_invalido: 'Webhook com assinatura inválida', webhook_divergente: 'Webhook não confere com o pedido',
     webhook_desconhecido: 'Webhook de pedido desconhecido', meta_capi: 'Erro na API da Meta',
+    cartao_aberto: 'Cartão: cobrança criada (Stripe)', cobranca_falhou: 'Stripe recusou criar o pagamento', stripe_sem_resposta: 'Sem resposta da Stripe', stripe_js: 'Formulário do cartão não carregou', pagamento_divergente: 'Pagamento não confere com o pedido',
     admin_login: 'Entrada no painel', admin_senha_errada: 'Senha errada no painel', admin_bloqueado: 'Painel bloqueado',
   };
   const NIVEL = { erro: 'Erro', aviso: 'Aviso', sucesso: 'Pagamento', info: 'Info' };
@@ -353,7 +356,7 @@ button{cursor:pointer}
   const st = { pedidos: [], falhas: [], logs: [], vista: 'pedidos', nivel: null, limiteLogs: 150, periodo: 'hoje', tab: 'todos', busca: '', limite: 100, carregadoEm: 0, aberto: null };
 
   const extrasDe = p => [p.addon_colorir && 'Colorir', p.addon_expressa && 'Expressa', p.obExtras && '+2 Histórias', p.obCartinha && 'Cartinha Pai Natal'].filter(Boolean);
-  const metodoTxt = p => p.metodoPago ? ({ card: 'Cartão', 'mercado-pago': 'Mercado Pago', 'qr-interoperable': 'QR', debin: 'DEBIN', 'bank-transfer': 'Transferência CVU' }[p.metodoPago] || p.metodoPago.toUpperCase()) : 'Zenith';
+  const metodoTxt = p => p.metodoPago ? ({ cartao: 'Cartão (Stripe)', card: 'Cartão (Zenith)', 'mercado-pago': 'Mercado Pago', 'qr-interoperable': 'QR', debin: 'DEBIN', 'bank-transfer': 'Transferência CVU' }[p.metodoPago] || p.metodoPago.toUpperCase()) : 'Zenith';
   const crianca = p => p.quizData?.child_name_full || p.quizData?.child_name || 'Sem nome';
   const grupo = s => (s === 'expired' || s === 'rejected') ? 'falhou' : s;
   // Cada vez que o formulário de pagamento reabre (erro no cartão, PIN errado, "tentar de novo")
@@ -424,7 +427,7 @@ button{cursor:pointer}
     const b = $('btnAtualizar'); b.disabled = true;
     try {
       const d = await api('/api/admin/pedidos');
-      pintarZenith(d.zenith);
+      pintarZenith(d.zenith); pintarStripe(d.stripe);
       st.falhas = (d.falhas || []).map((f, i) => ({ ...f, _i: 'f' + i }));
       st.pedidos = agrupar(d.pedidos || [], st.falhas);
       const logs = d.logs || [];
@@ -450,6 +453,16 @@ button{cursor:pointer}
     else if (z.erro) txt = `Zenith: a consulta dos métodos falhou — <code>${esc(z.erro)}</code>. Confirme se as chaves estão certas e liberadas para <code>${esc(z.ambiente)}</code>.`;
     else if (!z.metodos.length) txt = `Zenith: as chaves funcionam, mas nenhum método está liberado para ${esc(z.pais)}/${esc(z.moeda)}/${esc(z.ambiente)}${z.conflitos?.length ? ` · em conflito: ${z.conflitos.map(c => `<code>${esc(c)}</code>`).join(' ')}` : ''}. Peça à Zenith para liberar.`;
     else { cls = 'ok'; txt = `Zenith ligada · ${esc(z.ambiente)} · métodos: ${lista} · webhook ${z.webhookAssinado ? 'com assinatura' : 'sem secret (confirmação por consulta)'} · origin ${(z.origins || []).map(o => `<code>${esc(o)}</code>`).join(' ') || '<code>nenhuma</code>'}`; }
+    el.className = 'zen ' + cls; el.innerHTML = txt; el.hidden = false;
+  }
+  // Estado da Stripe (cartão)
+  function pintarStripe(s) {
+    const el = $('stripeEstado');
+    if (!s) { el.hidden = true; return; }
+    let cls = 'mal', txt;
+    if (!s.chaves) txt = 'Stripe (cartão): chaves não configuradas. Cadastre <code>STRIPE_SECRET_KEY</code> e <code>STRIPE_PUBLISHABLE_KEY</code> na Vercel e faça redeploy. Até lá o cartão não aparece no checkout.';
+    else if (s.erro) txt = `Stripe (cartão): a chave não funcionou — <code>${esc(s.erro)}</code>.`;
+    else { cls = 'ok'; txt = `Stripe ligada (cartão) · modo ${s.modo === 'live' ? 'produção' : '<strong>teste</strong>'} · webhook ${s.webhookAssinado ? 'com assinatura' : 'sem secret (confirmação por consulta)'} · endpoint <code>/webhooks/stripe</code>`; }
     el.className = 'zen ' + cls; el.innerHTML = txt; el.hidden = false;
   }
 
@@ -580,7 +593,7 @@ button{cursor:pointer}
     if (f.tipo === 'pagamento_falhou') return 'O cliente tentou pagar no formulário da Zenith e não concluiu (recusado pelo banco, 3D Secure não confirmado ou dados errados). Nada foi cobrado; o formulário reabre para tentar de novo.';
     if (f.tipo === 'origin_nao_autorizada' || f.tipo === 'sessao_origin') return 'O endereço do site não está autorizado no Zenith Elements. Cadastre a origin exata (ex.: https://tulibritooficial.vercel.app) no painel da Zenith e em ZENITH_ELEMENTS_ORIGIN.';
     if (f.tipo === 'sessao_falhou') return 'A Zenith recusou abrir o formulário de pagamento. Veja o código acima e confirme com a Zenith se a conta está liberada para AR/ARS.';
-    if (f.tipo === 'sem_chave') return 'Cadastre ZENITH_PUBLIC_KEY e ZENITH_SECRET_KEY nas variáveis da Vercel e faça redeploy.';
+    if (f.tipo === 'sem_chave') return /STRIPE/.test(f.mensagem || '') ? 'Cadastre STRIPE_SECRET_KEY e STRIPE_PUBLISHABLE_KEY nas variáveis da Vercel e faça redeploy.' : 'Cadastre ZENITH_PUBLIC_KEY e ZENITH_SECRET_KEY nas variáveis da Vercel e faça redeploy.';
     if (f.tipo === 'metodo_indisponivel') return 'Nenhum método de pagamento veio no catálogo da conta para AR/ARS neste ambiente. Confirme com a Zenith se a Argentina está liberada em produção.';
     if (f.tipo === 'zenith_sem_resposta') return 'A Zenith não respondeu a tempo. Se o cliente tentar de novo, é usada a mesma chave de idempotência — não duplica a cobrança.';
     if (f.codigo === 'CUSTOMER_EMAIL_INVALID') return 'A Zenith recusa e-mails de teste, temporários ou descartáveis.';

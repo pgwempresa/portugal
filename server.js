@@ -1,10 +1,12 @@
 // Tu Historia (AR) — servidor do funil (Express)
 // Roda local (npm start) e na Vercel (export default app).
 //   GET  /config            preços, pixels e métodos liberados
-//   POST /criar-sessao-pagamento  sessão do Zenith Elements (cartão e o que mais a conta liberar)
+//   POST /criar-sessao-pagamento  sessão do Zenith Elements (transferência, QR, Mercado Pago… o que a conta liberar)
 //   POST /pagamento/vincular      liga o checkout pago ao pedido (conferido na Zenith)
+//   POST /pagamento/cartao        cartão pela Stripe: cria o PaymentIntent (valor calculado aqui)
 //   GET  /status/:id        estado do pedido (approved | pending | expired | rejected)
 //   POST /webhooks/zenith   avisos da Zenith (assinados, ou confirmados por consulta se não houver secret)
+//   POST /webhooks/stripe   avisos da Stripe (Stripe-Signature, ou confirmados por consulta se não houver secret)
 //   POST /registrar-falha   falhas detetadas na página (lista fechada de campos)
 //   GET  /admin/            painel (public/admin) + /api/admin/* com sessão
 // Os arquivos de /public são servidos pelo express.static localmente e pela CDN da Vercel.
@@ -16,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { criarZenith, validarWebhook, mapearEstado, ZenithError, escolherOrigin, lerOrigins } from './zenith.js';
+import { criarStripe, validarWebhookStripe, mapearEstadoStripe } from './stripe.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -45,6 +48,16 @@ const TEM_ZENITH = !!(env.ZENITH_PUBLIC_KEY && env.ZENITH_SECRET_KEY);
 const SITE_ORIGIN = 'https://tulibritooficial.vercel.app';
 const elementsOrigins = () => [...new Set([SITE_ORIGIN, ...lerOrigins(env.ZENITH_ELEMENTS_ORIGIN || '')])];
 const ELEMENTS_SDK = 'https://api.zenithworld.com.br/elements/sdk.js';
+
+// Stripe (cartão). Chaves só do ambiente; o browser recebe a publishable key e o client_secret.
+const STRIPE_SK      = env.STRIPE_SECRET_KEY || '';
+const STRIPE_PK      = env.STRIPE_PUBLISHABLE_KEY || '';
+const stripeWhSecret = () => env.STRIPE_WEBHOOK_SECRET || '';
+const TEM_STRIPE     = !!(STRIPE_SK && /^pk_/.test(STRIPE_PK));
+const STRIPE_MODO    = /^(sk|rk)_live_/.test(STRIPE_SK) ? 'live' : 'test';
+const stripe = criarStripe({ secretKey: STRIPE_SK, timeoutMs: 20000 });
+// Texto na fatura do cartão (máx. 22 caracteres; a Stripe junta ao prefixo da conta)
+const STRIPE_DESCRITOR = (env.STRIPE_DESCRITOR || '').replace(/[^A-Za-z0-9 .-]/g, '').slice(0, 22) || undefined;
 
 const PRODUTO = {
   nome: 'Tu Historia',
@@ -140,6 +153,8 @@ function redisStore() {
     async salvarIntent(id, i) { await cmd(['SET', 'intent:' + id, JSON.stringify(i), 'EX', String(86400)]); },
     async eventoVisto(id) { const [v] = await cmd(['EXISTS', 'evt:' + id]); return v === 1; },
     async marcarEvento(id) { await cmd(['SET', 'evt:' + id, '1', 'EX', String(30 * 86400)]); },
+    async ligarPi(pi, ref) { await cmd(['SET', 'pi:' + pi, ref, 'EX', String(30 * 86400)]); },
+    async porPi(pi) { const [v] = await cmd(['GET', 'pi:' + pi]); return v || null; },
     async falha(f) { await cmd(['LPUSH', 'falhas', JSON.stringify(f)], ['LTRIM', 'falhas', '0', '999']); },
     async falhas() { const [l] = await cmd(['LRANGE', 'falhas', '0', '999']); return l.map(v => JSON.parse(v)); },
     async log(e) { await cmd(['LPUSH', 'logs', JSON.stringify(e)], ['LTRIM', 'logs', '0', '1999']); },
@@ -157,7 +172,7 @@ function arquivoStore() {
   const FILE = env.DATA_FILE || path.join(__dirname, 'data', 'pedidos.json');
   let db = {};
   try { db = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { /* primeiro arranque */ }
-  for (const k of ['pedidos', 'gerados', 'pagos', 'pendentes', 'intents', 'eventos']) db[k] ||= {};
+  for (const k of ['pedidos', 'gerados', 'pagos', 'pendentes', 'intents', 'eventos', 'pis']) db[k] ||= {};
   for (const k of ['falhas', 'logs']) db[k] ||= [];
   const gravar = () => { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(db, null, 1)); };
   return {
@@ -183,6 +198,8 @@ function arquivoStore() {
     async salvarIntent(id, i) { db.intents[id] = i; gravar(); },
     async eventoVisto(id) { return !!db.eventos[id]; },
     async marcarEvento(id) { db.eventos[id] = Date.now(); gravar(); },
+    async ligarPi(pi, ref) { db.pis[pi] = ref; gravar(); },
+    async porPi(pi) { return db.pis[pi] || null; },
     async falha(f) { db.falhas.unshift(f); db.falhas = db.falhas.slice(0, 1000); gravar(); },
     async falhas() { return db.falhas; },
     async log(e) { db.logs.unshift(e); db.logs = db.logs.slice(0, 2000); gravar(); },
@@ -251,7 +268,11 @@ async function registrarStatus(pedido, status, origem) {
   try {
     if (status === 'approved') {
       const p = await store.marcarPago(pedido.id);
-      if (p) { log('[pago]', p.id); await registrarLog('sucesso', 'pagamento_confirmado', { ...resumoPedido(p), origem }); }
+      if (p) {
+        log('[pago]', p.id);
+        await registrarLog('sucesso', 'pagamento_confirmado', { ...resumoPedido(p), metodo: p.metodoPago, origem });
+        if (ehStripe(p)) await marcarGerado(p, null, origem); // cartão: a compra conta quando a Stripe aprova
+      }
     } else if (status === 'expired' || status === 'rejected') {
       const p = await store.encerrar(pedido.id, status);
       if (p) await registrarLog('aviso', status === 'expired' ? 'pagamento_expirado' : 'pagamento_recusado', { ...resumoPedido(p), origem, codigo: p.motivoFalha?.codigo, mensagem: p.motivoFalha?.mensagem });
@@ -263,7 +284,40 @@ async function registrarStatus(pedido, status, origem) {
 
 // Consulta autenticada GET /integrations/checkouts/:id (servidor → Zenith)
 const ehSessao = p => p?.metodo === 'elements' || p?.metodo === 'card';
+const ehStripe = p => p?.metodo === 'cartao';
+const ehDesteSite = p => ehSessao(p) || ehStripe(p);
+
+// O PaymentIntent tem de bater com o pedido guardado antes de liberar qualquer coisa
+function confereStripe(pedido, pi) {
+  if (!pedido || !pi) return 'sem_dados';
+  if (pi.id !== pedido.stripePi) return 'payment_intent';
+  if (pi.metadata?.reference != null && pi.metadata.reference !== pedido.reference) return 'reference';
+  if (Number(pi.amount) !== pedido.amount) return 'amount';
+  if (String(pi.currency || '').toUpperCase() !== pedido.currency) return 'currency';
+  return null;
+}
+// Consulta autenticada GET /v1/payment_intents/:id (servidor → Stripe)
+async function consultarStripe(pedido) {
+  if (!pedido.stripePi) return 'pending';
+  const pi = await stripe.paymentIntent(pedido.stripePi);
+  let status = mapearEstadoStripe(pi.status);
+  const erro = pi.last_payment_error;
+  if (erro && !pedido.motivoFalha?.codigo) {
+    pedido.motivoFalha = { codigo: corta(erro.decline_code || erro.code, 80), mensagem: corta(erro.message, 300) };
+    await store.atualizar(pedido).catch(() => {});
+  }
+  if (status === 'approved') {
+    const div = confereStripe(pedido, pi);
+    if (div) {
+      if (avisoUmaVez('div:' + pedido.id)) await registrarLog('erro', 'pagamento_divergente', { ...resumoPedido(pedido), campo: div, mensagem: 'Pagamento com cartão não confere com o pedido — não foi liberado' });
+      status = 'pending';
+    }
+  }
+  return status;
+}
+
 async function consultarCheckout(pedido) {
+  if (ehStripe(pedido)) return consultarStripe(pedido);
   const cid = pedido.checkoutId || (ehSessao(pedido) ? null : pedido.id);
   if (!cid) return 'pending'; // sessão ainda sem checkout ligado (cliente não confirmou o pagamento)
   const r = await zenith.checkout(cid);
@@ -446,6 +500,57 @@ async function webhookZenith(req, res) {
 // Aceita as duas grafias da URL (a cadastrada na Zenith é /webhooks/zenith)
 app.post(['/webhooks/zenith', '/webhook/zenith'], express.raw({ type: '*/*', limit: '1mb' }), webhookZenith);
 
+// ── Webhook Stripe ──
+// Com STRIPE_WEBHOOK_SECRET: valida a assinatura. Sem secret: do corpo só se usa o id do PaymentIntent
+// e o estado vem da Stripe por consulta.
+const EVENTOS_STRIPE = new Set(['payment_intent.succeeded', 'payment_intent.payment_failed', 'payment_intent.canceled', 'payment_intent.processing', 'charge.refunded', 'charge.dispute.created']);
+async function webhookStripe(req, res) {
+  const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+  const secret = stripeWhSecret();
+  if (secret) {
+    const v = validarWebhookStripe({ rawBody: raw, header: req.get('stripe-signature') || '', secret });
+    if (!v.ok) {
+      if (avisoUmaVez('wh-stripe:' + clientIp(req))) await registrarLog('erro', 'webhook_invalido', { provedor: 'stripe', ip: clientIp(req), mensagem: v.motivo === 'fora_do_prazo' ? 'Timestamp fora do prazo de 5 min' : 'Assinatura não confere' });
+      return res.sendStatus(400);
+    }
+  }
+  let ev; try { ev = JSON.parse(raw.toString('utf8')); } catch { return res.sendStatus(400); }
+  if (!EVENTOS_STRIPE.has(ev.type)) return res.sendStatus(200);
+  const obj = ev.data?.object || {};
+  const piId = String(obj.object === 'payment_intent' ? obj.id : (obj.payment_intent || ''));
+  try {
+    if (secret && ev.id && await store.eventoVisto('stripe:' + ev.id)) return res.sendStatus(200);
+    const ref = /^pi_[A-Za-z0-9]+$/.test(piId) ? await store.porPi(piId) : null;
+    const pedido = ref ? await store.get(ref) : null;
+    if (!pedido || !ehStripe(pedido) || pedido.stripePi !== piId) {
+      if (avisoUmaVez('wh-desconhecido:stripe')) await registrarLog('aviso', 'webhook_desconhecido', { provedor: 'stripe', evento: ev.type, pedido: corta(piId, 100) });
+      return res.sendStatus(200);
+    }
+    let status;
+    if (ev.type.startsWith('charge.')) status = 'refunded';
+    else if (secret) {
+      const div = confereStripe(pedido, obj);
+      if (div) { await registrarLog('erro', 'webhook_divergente', { ...resumoPedido(pedido), provedor: 'stripe', campo: div, mensagem: 'Evento não confere com o pedido — ignorado' }); return res.sendStatus(200); }
+      status = mapearEstadoStripe(obj.status);
+      const erro = obj.last_payment_error;
+      if (erro) { pedido.motivoFalha = { codigo: corta(erro.decline_code || erro.code, 80), mensagem: corta(erro.message, 300) }; await store.atualizar(pedido); }
+    } else {
+      status = await consultarStripe(pedido);
+    }
+    const falhou = ev.type === 'payment_intent.payment_failed';
+    await registrarLog(falhou ? 'aviso' : 'info', falhou ? 'cartao_recusado' : 'webhook', { ...resumoPedido(pedido), provedor: 'stripe', evento: ev.type, status,
+      codigo: falhou ? pedido.motivoFalha?.codigo : undefined, mensagem: falhou ? pedido.motivoFalha?.mensagem : secret ? undefined : 'Sem secret — estado confirmado por consulta à Stripe' });
+    // cartão recusado: o cliente pode tentar de novo no mesmo formulário (o PaymentIntent continua aberto)
+    if (status !== 'pending') { cacheStatus(pedido.id, status, 10 * 60e3); await registrarStatus(pedido, status, 'webhook'); }
+    if (secret && ev.id) await store.marcarEvento('stripe:' + ev.id);
+    res.sendStatus(200);
+  } catch (e) {
+    log('[webhook stripe] erro', e.message);
+    res.sendStatus(500);
+  }
+}
+app.post(['/webhooks/stripe', '/webhook/stripe'], express.raw({ type: '*/*', limit: '1mb' }), webhookStripe);
+
 app.use(express.json({ limit: '200kb' }));
 
 app.get('/config', async (req, res) => {
@@ -458,6 +563,7 @@ app.get('/config', async (req, res) => {
     pixelId: PIXEL_ID, tiktokPixelId: TIKTOK_PIXEL,
     metodos,
     elements: { origins: elementsOrigins(), sdk: ELEMENTS_SDK },
+    stripe: TEM_STRIPE ? { pk: STRIPE_PK } : null,
   });
 });
 
@@ -583,6 +689,70 @@ app.post('/pagamento/vincular', async (req, res) => {
   res.json({ ligado: ok });
 });
 
+// ─────────────────────────── Cartão (Stripe Payment Element) ───────────────────────────
+// O formulário do cartão abre já no browser (deferred intent); ao clicar em Pagar a página chama esta rota,
+// que cria o PaymentIntent com o valor calculado aqui. O mesmo intentId (retry, duplo clique) devolve o mesmo
+// PaymentIntent (Idempotency-Key = 'pi-' + reference): nunca cobra duas vezes. Recusa → o cliente tenta de
+// novo no mesmo formulário, com o mesmo PaymentIntent.
+app.post('/pagamento/cartao', async (req, res) => {
+  const t0 = Date.now();
+  const b = req.body || {};
+  const quizData = typeof b.quizData === 'object' && b.quizData ? b.quizData : {};
+  const flags = { obExtras: !!b.obExtras, obCartinha: !!b.obCartinha, addon_colorir: !!b.addon_colorir, addon_expressa: !!b.addon_expressa };
+  const amount = calcularTotalGr({ quizData, ...flags });
+  const total = emEuros(amount);
+  const email = String(b.email || '').trim().toLowerCase();
+  const nome = normalizarNome(b.nome);
+  const intentId = String(b.intentId || '');
+  const ctx = { metodo: 'cartao', email: corta(email), cliente: corta(b.nome), crianca: corta(quizData.child_name_full), total };
+
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(intentId)) return res.status(400).json({ erro: MSG.geral });
+  if (!isEmail(email)) { await registrarFalha(req, 'email_invalido', { ...ctx, mensagem: 'E-mail inválido (servidor)' }); return res.status(400).json({ code: 'EMAIL_INVALIDO', erro: MSG.email }); }
+  if (!nome) { await registrarFalha(req, 'nome_invalido', { ...ctx, mensagem: 'Nome e apelido inválidos (servidor)' }); return res.status(400).json({ code: 'NOME_INVALIDO', erro: MSG.nome }); }
+  if (!TEM_STRIPE) { await registrarFalha(req, 'sem_chave', { ...ctx, mensagem: 'STRIPE_SECRET_KEY / STRIPE_PUBLISHABLE_KEY não configuradas' }); return res.status(503).json({ erro: MSG.indisponivelPg }); }
+
+  const assinatura = sha256(JSON.stringify(['cartao', amount, email, nome]));
+  let intent = await store.intent(intentId).catch(() => null);
+  if (intent && intent.hash !== assinatura) return res.status(409).json({ code: 'INTENCAO_ALTERADA', erro: MSG.geral });
+  if (intent?.cartao) return res.json(intent.cartao);
+  const reference = intent?.reference || ('sh-ar-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex'));
+  intent = { hash: assinatura, reference, criadoEm: new Date().toISOString() };
+  await store.salvarIntent(intentId, intent).catch(e => log('[intent] erro ao guardar', e.message));
+
+  let pi; const tS = Date.now();
+  for (let tentativa = 1; ; tentativa++) {
+    try {
+      pi = await stripe.criarPaymentIntent({
+        amount, currency: MOEDA.toLowerCase(), payment_method_types: ['card'],
+        description: `${PRODUTO.nome} — pedido ${reference}`, receipt_email: email, statement_descriptor_suffix: STRIPE_DESCRITOR,
+        metadata: { reference, site: 'tu-historia-ar' },
+      }, 'pi-' + reference);
+      break;
+    } catch (e) {
+      if (e.incerto && tentativa < 2) { await espera(800); continue; } // mesma Idempotency-Key: não duplica
+      await registrarFalha(req, e.incerto ? 'stripe_sem_resposta' : 'cobranca_falhou', { ...ctx, provedor: 'stripe', reference, http: e.http, codigo: corta(e.code, 60), mensagem: corta(e.message, 300) });
+      if (e.incerto) return res.status(502).json({ code: 'INCERTO', erro: MSG.rede });
+      return res.status(502).json({ erro: MSG.indisponivelPg });
+    }
+  }
+
+  const resposta = { reference, total, clientSecret: pi.client_secret };
+  const pedido = {
+    id: reference, reference, metodo: 'cartao', metodoPago: 'cartao', status: 'pendente', amount, currency: MOEDA, total, email, nome,
+    stripePi: pi.id, ...flags, quizData, utms: b.utms || {}, fbp: b.fbp || null, fbc: b.fbc || null, criadoEm: new Date().toISOString(),
+    ip: clientIp(req) || null, ua: corta(req.get('user-agent'), 300) || null, pagina: corta(req.get('referer'), 300) || null,
+  };
+  const extras = [flags.addon_colorir && 'Colorir', flags.addon_expressa && 'Expressa', flags.obExtras && '+2 Histórias', flags.obCartinha && 'Cartinha'].filter(Boolean).join(', ');
+  await comTimeout(Promise.all([
+    store.salvar(pedido).catch(e => log('[pedidos] ERRO ao guardar:', e.message, pedido.id)),
+    store.ligarPi(pi.id, reference).catch(() => {}),
+    store.salvarIntent(intentId, { ...intent, cartao: resposta }).catch(e => log('[intent] erro', e.message)),
+    registrarLog('info', 'cartao_aberto', { ...resumoPedido(pedido), metodo: 'cartao', extras, origem_utm: b.utms?.utm_source, ip: clientIp(req),
+      mensagem: `Servidor ${Date.now() - t0} ms (Stripe ${Date.now() - tS} ms)` }),
+  ]), 5000);
+  res.json(resposta);
+});
+
 // Falhas detetadas na própria página. Lista fechada de campos.
 const limiteFalhas = new Map(); // ip -> { n, ate }
 app.post('/registrar-falha', express.text({ type: '*/*', limit: '4kb' }), async (req, res) => {
@@ -596,6 +766,7 @@ app.post('/registrar-falha', express.text({ type: '*/*', limit: '4kb' }), async 
   const tipos = {
     email_invalido: 'E-mail recusado pela página', nome_invalido: 'Nome e apelido recusados pela página',
     pagamento_falhou: 'Pagamento não concluído no formulário', sessao_origin: 'Página fora da origin autorizada',
+    stripe_js: 'Formulário do cartão (Stripe) não carregou',
   };
   if (!tipos[d.tipo]) return;
   await registrarFalha(req, d.tipo, {
@@ -683,9 +854,11 @@ async function conferirPendentes() {
     try {
       const pedido = await store.get(id);
       // pedidos de outra moeda (dados antigos no banco) não são consultados na Zenith
-      if (!pedido || pedido.currency !== MOEDA || !ehSessao(pedido)) return store.encerrar(id, 'expired');
+      if (!pedido || pedido.currency !== MOEDA || !ehDesteSite(pedido)) return store.encerrar(id, 'expired');
       if (ehSessao(pedido) && !pedido.checkoutId && Date.now() - criado > 3600e3) return store.encerrar(id, 'expired');
       const s = await consultarCheckout(pedido);
+      // cartão aberto e não pago (ou recusado e abandonado) há mais de 1 h: encerra
+      if (ehStripe(pedido) && s === 'pending' && Date.now() - criado > 3600e3) return registrarStatus(pedido, pedido.motivoFalha ? 'rejected' : 'expired', 'admin');
       if (s === 'pending' && Date.now() - criado > 2 * 86400 * 1000) return store.encerrar(id, 'expired');
       await registrarStatus(pedido, s, 'admin');
     } catch (e) { log('[admin] erro ao conferir', id, e.message); }
@@ -712,8 +885,11 @@ app.get('/api/admin/pedidos', exigeSessao, async (req, res) => {
     const [gerados, falhas, logs] = await Promise.all([store.listar('gerados'), store.falhas(), store.logs()]);
     // só os registos deste site (AR / ARS, pela Zenith); pedidos antigos de Portugal, Polónia e
     // Espanha ficam no banco, fora do painel
-    const pedidos = gerados.filter(p => p.currency === MOEDA && ehSessao(p) && String(p.id).startsWith('sh-ar-')).map(({ fbp, fbc, ip, ua, pagina, ...p }) => p);
-    res.json({ pedidos, falhas: falhas.filter(f => f.pais === PAIS).map(({ ip, ...f }) => f), logs: logs.filter(l => l.pais === PAIS), moeda: MOEDA, zenith: zen });
+    const pedidos = gerados.filter(p => p.currency === MOEDA && ehDesteSite(p) && String(p.id).startsWith('sh-ar-')).map(({ fbp, fbc, ip, ua, pagina, ...p }) => p);
+    // Diagnóstico da Stripe (cartão): confirma que a chave funciona
+    const st = { chaves: TEM_STRIPE, modo: STRIPE_MODO, webhookAssinado: !!stripeWhSecret(), erro: null };
+    if (TEM_STRIPE) { try { await stripe.conta(); } catch (e) { st.erro = [e.http && 'HTTP ' + e.http, e.code, e.message].filter(Boolean).join(' · '); } }
+    res.json({ pedidos, falhas: falhas.filter(f => f.pais === PAIS).map(({ ip, ...f }) => f), logs: logs.filter(l => l.pais === PAIS), moeda: MOEDA, zenith: zen, stripe: st });
   } catch (e) {
     log('[admin] erro', e.message);
     res.status(500).json({ erro: 'Erro ao carregar os pedidos: ' + e.message });

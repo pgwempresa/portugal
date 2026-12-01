@@ -94,7 +94,7 @@
 
     /* ── HEADER (logo fixo em toda tela) ── */
     .site-header { display: flex; justify-content: center; padding: 2px 0 16px }
-    .brand-logo { height: 96px; width: auto; display: block }
+    .brand-logo { height: 116px; width: auto; display: block }
     #sc-checkout .kw-prod-logo { width: 96px; height: auto; object-fit: contain }
 
     /* ── PROGRESS ── */
@@ -623,6 +623,16 @@
     #sc-checkout .pg-loading { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; color: #6b7280; padding: 30px 0 }
     #sc-checkout .pg-acao { font-size: 13px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 12px; margin-top: 10px }
     #sc-checkout #zenithPg iframe { width: 100%; border: 0; display: block }
+    #sc-checkout .pg-metodos { display: grid; gap: 8px; margin-bottom: 12px }
+    #sc-checkout .pg-metodo { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 1.5px solid #d1d5db; border-radius: 8px; padding: 12px 14px; cursor: pointer; font-family: inherit; color: #111827 }
+    #sc-checkout .pg-metodo.sel { border-color: #28b463; background: #f0fdf4 }
+    #sc-checkout .pg-radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #9ca3af; flex-shrink: 0; position: relative }
+    #sc-checkout .pg-metodo.sel .pg-radio { border-color: #28b463 }
+    #sc-checkout .pg-metodo.sel .pg-radio::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #28b463 }
+    #sc-checkout .pg-metodo-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+    #sc-checkout .pg-metodo-txt strong { font-size: 14.5px }
+    #sc-checkout .pg-metodo-txt small { font-size: 12px; color: #6b7280 }
+    #sc-checkout #stripePg { min-height: 10px; margin-top: 4px }
     #sc-checkout .pg-acao-retry { margin-top: 8px; color: #374151 }
     #sc-checkout .pg-acao-retry .kw-link-btn { display: inline; margin: 0; padding: 0; font-weight: 700; color: #15803d; text-decoration: underline; background: none; border: 0; cursor: pointer; font-size: inherit }
     #sc-checkout .pg-troca { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #fde68a; color: #374151 }
@@ -792,7 +802,7 @@
     <div class="card-wrap">
 
       <div class="site-header">
-        <img class="brand-logo" src="/img/logo-tu-historia.webp" alt="Tu Historia — un libro lleno de amor" width="134" height="96" fetchpriority="high" decoding="async">
+        <img class="brand-logo" src="/img/logo-tu-historia.webp?v=ar" alt="Tu Historia — un libro lleno de amor" width="152" height="116" fetchpriority="high" decoding="async">
       </div>
 
       <div id="progWrap" style="display:none" class="prog-wrap">
@@ -1351,7 +1361,7 @@
             <div class="kw-checkoutblock">
 
               <div class="kw-prod-header">
-                <img class="kw-prod-thumb kw-prod-logo" src="/img/logo-tu-historia.webp" alt="Tu Historia" width="96" height="69" loading="lazy" decoding="async">
+                <img class="kw-prod-thumb kw-prod-logo" src="/img/logo-tu-historia.webp?v=ar" alt="Tu Historia" width="96" height="73" loading="lazy" decoding="async">
                 <div class="kw-prod-info">
                   <h3 class="kw-prod-title">Tu Historia</h3>
                   <p class="kw-prod-sub">Entrega por correo en 48 horas.</p>
@@ -1407,8 +1417,14 @@
 
               <!-- Pagamento — formulário seguro da Zenith (abre sozinho com os métodos da conta) -->
               <div id="paymentMethodCard">
-                <div class="pg-titulo">Pago</div>
+                <div class="pg-titulo">Elegí cómo pagar</div>
+                <div class="pg-metodos" id="pgMetodos" role="radiogroup" aria-label="Medio de pago" style="display:none"></div>
                 <div class="pg-aviso" id="pgAviso">Escribí tu correo y tu nombre y apellido para ver los medios de pago.</div>
+                <!-- Cartão: formulário seguro da Stripe -->
+                <div id="pgCartao" style="display:none">
+                  <div class="pg-loading" id="pgLoadingCartao" style="display:none"><div class="kw-spin"></div> Cargando el pago seguro…</div>
+                  <div id="stripePg"></div>
+                </div>
                 <div class="pg-loading" id="pgLoading" style="display:none"><div class="kw-spin"></div> Cargando el pago seguro…</div>
                 <div id="zenithPg"></div>
                 <div class="pg-acao" id="pgAcao" style="display:none">
@@ -2134,11 +2150,151 @@ function desmontarPg(){
   btnPagar('bloqueado');
 }
 
+// ── Escolha do meio de pago: Tarjeta (Stripe) ou o que a Zenith liberar (transferência, QR, Mercado Pago…) ──
+const NOME_ZEN = { 'mercado-pago': 'Mercado Pago', 'qr-interoperable': 'QR', debin: 'DEBIN', 'bank-transfer': 'Transferencia' };
+function metodosPg(){
+  const m = [];
+  if(srvCfg.stripe?.pk) m.push('cartao');
+  if(elementsDisponivel()) m.push('zenith');
+  return m;
+}
+function rotuloZenith(){
+  const nomes = (srvCfg.metodos || []).map(c => NOME_ZEN[c]).filter(Boolean);
+  if(!nomes.length) return { titulo: 'Otros medios de pago', sub: 'Pago seguro procesado por Zenith' };
+  const titulo = nomes.length > 1 ? nomes.slice(0, -1).join(', ') + ' o ' + nomes[nomes.length - 1].toLowerCase() : nomes[0];
+  return { titulo, sub: nomes.includes('Transferencia') ? 'Desde tu banco o billetera (CVU / CBU)' : 'Con la app de tu banco o billetera' };
+}
+function pintarMetodos(){
+  const ms = metodosPg(), box = document.getElementById('pgMetodos');
+  const chave = ms.join(',') + '|' + (srvCfg.metodos || []).join(',');
+  if(box.dataset.chave === chave) return;
+  box.dataset.chave = chave;
+  box.innerHTML = '';
+  box.style.display = ms.length > 1 ? 'grid' : 'none';
+  ms.forEach(m => {
+    const t = m === 'cartao' ? { titulo: 'Tarjeta de crédito o débito', sub: 'Visa, Mastercard, American Express' } : rotuloZenith();
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pg-metodo' + (pg.metodo === m ? ' sel' : ''); b.id = 'm-' + m;
+    b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(pg.metodo === m));
+    b.innerHTML = '<span class="pg-radio"></span><span class="pg-metodo-txt"><strong></strong><small></small></span>';
+    b.querySelector('strong').textContent = t.titulo;
+    b.querySelector('small').textContent = t.sub;
+    b.onclick = () => escolherMetodo(m);
+    box.appendChild(b);
+  });
+}
+function escolherMetodo(m){
+  if(pg.metodo === m || pg.estado === 'pagando') return;
+  pg.metodo = m;
+  hideErroCheckout();
+  document.querySelectorAll('#pgMetodos .pg-metodo').forEach(b => { const sel = b.id === 'm-' + m; b.classList.toggle('sel', sel); b.setAttribute('aria-checked', String(sel)); });
+  document.getElementById('pgCartao').style.display = m === 'cartao' ? 'block' : 'none';
+  if(m === 'cartao'){ clearTimeout(pg.timer); desmontarPg(); avisoPg(''); }
+  agendarSessao();
+}
+
+// ── Stripe (cartão) ──
+const centavos = v => Math.round(Number(v || 0) * 100);
+let _stripeJs = null;
+function carregarStripeJs(){
+  if(window.Stripe) return Promise.resolve();
+  if(_stripeJs) return _stripeJs;
+  _stripeJs = new Promise((res, rej)=>{
+    const s = document.createElement('script');
+    s.src = 'https://js.stripe.com/v3/'; s.onload = res;
+    s.onerror = ()=>{ _stripeJs = null; rej(new Error('No se pudo cargar el pago con tarjeta. Revisá tu conexión e intentalo de nuevo.')); };
+    document.head.appendChild(s);
+  });
+  return _stripeJs;
+}
+// O formulário abre já ("deferred intent"); o PaymentIntent, com o valor calculado no servidor, só é criado ao pagar
+async function montarCartao(){
+  if(pg.pe){ try{ pg.elements.update({ amount: centavos(calcTotalCheckout()) }); }catch(_){} if(pg.estado !== 'pagando') btnPagar(pg.peOk ? 'pronto' : 'carregando'); return; }
+  if(pg.montandoCartao) return;
+  pg.montandoCartao = true;
+  btnPagar('carregando');
+  document.getElementById('pgLoadingCartao').style.display = 'flex';
+  try{
+    await carregarStripeJs();
+    pg.stripe = pg.stripe || window.Stripe(srvCfg.stripe.pk, { locale: 'es-419' });
+    pg.elements = pg.stripe.elements({
+      mode: 'payment', amount: centavos(calcTotalCheckout()), currency: String(srvCfg.moeda || 'ARS').toLowerCase(), paymentMethodTypes: ['card'],
+      appearance: { theme: 'stripe', variables: { colorPrimary: '#28b463', borderRadius: '6px', fontFamily: 'system-ui, -apple-system, sans-serif' } },
+    });
+    pg.pe = pg.elements.create('payment', { fields: { billingDetails: { name: 'never', email: 'never' } }, layout: 'tabs' });
+    pg.pe.on('ready', ()=>{ pg.peOk = true; document.getElementById('pgLoadingCartao').style.display = 'none'; if(pg.metodo === 'cartao' && pg.estado !== 'pagando') btnPagar('pronto'); });
+    pg.pe.on('loaderror', (e)=>{ reportarFalha('stripe_js', { erroMensagem: e?.error?.message }); document.getElementById('pgLoadingCartao').style.display = 'none'; if(pg.metodo === 'cartao'){ btnPagar('bloqueado'); avisoPg('El pago con tarjeta no está disponible en este momento.', true); } });
+    pg.pe.mount('#stripePg');
+  }catch(err){
+    document.getElementById('pgLoadingCartao').style.display = 'none';
+    reportarFalha('stripe_js', { erroMensagem: err.message });
+    if(pg.metodo === 'cartao'){ avisoPg(err.message, true); btnPagar('bloqueado'); }
+  }finally{ pg.montandoCartao = false; }
+}
+async function criarCobrancaCartao(tentativa){
+  const ass = assinaturaPedido();
+  if(!pg.intencaoCartao || pg.intencaoCartao.assinatura !== ass) pg.intencaoCartao = { id: novoId(), assinatura: ass };
+  const quizData = getQuizData();
+  quizData.email = getCheckoutEmail(); quizData.email_quiz = getVal('q-email'); quizData.event_id = SESSION_EID;
+  quizData.addon_cartinha_noel = obCartinha ? 'Sim' : 'Não';
+  const r = await fetch('/pagamento/cartao', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ intentId: pg.intencaoCartao.id, email: getCheckoutEmail(), nome: getCheckoutNome(), quizData, utms: getUTMsFresh(), eventId: SESSION_EID, fbp: getFbp(), fbc: getFbc(),
+      obExtras, obCartinha, addon_colorir: addons.colorir, addon_expressa: addons.expressa }),
+  }).catch(()=>{ throw new Error('Sin conexión a internet. Revisá tu red e intentalo de nuevo.'); });
+  const d = await r.json().catch(()=>({}));
+  if(d.code === 'INTENCAO_ALTERADA' && !tentativa){ pg.intencaoCartao = null; return criarCobrancaCartao(1); }
+  if(d.code === 'EMAIL_INVALIDO') marcarCampo('fEmail', true);
+  if(d.code === 'NOME_INVALIDO') marcarCampo('fNome', true);
+  if(!r.ok || !d.clientSecret) throw new Error(d.erro || 'El pago no está disponible en este momento. Intentalo de nuevo en unos minutos.');
+  return d;
+}
+async function pagarCartao(){
+  if(!pg.pe || !pg.peOk || pg.estado === 'pagando') return;
+  const email = getCheckoutEmail();
+  btnPagar('pagando');
+  try{
+    const { error: errForm } = await pg.elements.submit(); // valida os campos do cartão antes de criar a cobrança
+    if(errForm){ btnPagar('pronto'); showErroCheckout(errForm.message || 'Revisá los datos de la tarjeta.'); return; }
+    const d = await criarCobrancaCartao();
+    pedidoId = d.reference;
+    ssSet('sh_pg', { ref: d.reference, email, total: d.total, metodo: 'cartao' });
+    const { error, paymentIntent } = await pg.stripe.confirmPayment({
+      elements: pg.elements, clientSecret: d.clientSecret, redirect: 'if_required',
+      confirmParams: {
+        return_url: `${window.location.origin}/?retorno=cartao&ref=${encodeURIComponent(d.reference)}`,
+        payment_method_data: { billing_details: { name: getCheckoutNome(), email } },
+      },
+    });
+    if(error){
+      // recusa ou dado errado: o mesmo PaymentIntent aceita outra tentativa no mesmo formulário
+      reportarFalha('pagamento_falhou', { checkout: d.reference, erroCodigo: error.decline_code || error.code, erroMensagem: error.message });
+      btnPagar('pronto');
+      showErroCheckout((error.message || 'El pago no se completó.') + ' No se te cobró nada: podés intentarlo de nuevo o usar otra tarjeta.');
+      return;
+    }
+    if(paymentIntent && (paymentIntent.status === 'succeeded' || paymentIntent.status === 'processing')){
+      dispararCompra({ id: d.reference, total: d.total }, email); // cartão aprovado = compra
+      mostrarAguardando(d.total);
+      startPolling(d.reference, email, 2500);
+    } else {
+      btnPagar('pronto');
+      showErroCheckout('El pago no se completó. No se te cobró nada: intentalo de nuevo.');
+    }
+  }catch(err){
+    btnPagar('pronto'); showErroCheckout(err.message);
+  }
+}
+
 // Abre (ou refaz) o formulário quando o checkout está visível e os dados estão completos
 function agendarSessao(){
   clearTimeout(pg.timer);
   if(step !== 'checkout' || pollingInt) return;
-  if(!elementsDisponivel()){ desmontarPg(); avisoPg(srvCfg.metodos ? 'El pago no está disponible en este momento. Intentalo de nuevo en unos minutos.' : ''); return; }
+  pintarMetodos();
+  const ms = metodosPg();
+  if(!ms.length){ desmontarPg(); avisoPg(srvCfg.metodos ? 'El pago no está disponible en este momento. Intentalo de nuevo en unos minutos.' : ''); return; }
+  if(!pg.metodo || !ms.includes(pg.metodo)) return escolherMetodo(ms[0]);
+  if(pg.metodo === 'cartao'){ avisoPg(''); montarCartao(); return; }
   if(!dadosValidos()){ desmontarPg(); const m = motivoDados(); avisoPg(m.txt, !!m.campo); return; }
   if(pg.el && pg.assinatura === assinaturaPedido()) return;
   pg.timer = setTimeout(prepararPagamento, 300);
@@ -2261,6 +2417,7 @@ function pagar(){
   hideErroCheckout();
   if(!isValidEmail(getCheckoutEmail())){ reportarFalha('email_invalido'); marcarCampo('fEmail', true); showErroCheckout('Ingresá un correo válido.'); document.getElementById('fEmail').focus(); return; }
   if(!nomeValido(getCheckoutNome())){ reportarFalha('nome_invalido'); marcarCampo('fNome', true); showErroCheckout('Ingresá tu nombre y apellido (p. ej. María García).'); document.getElementById('fNome').focus(); return; }
+  if(pg.metodo === 'cartao') return pagarCartao();
   if(!pg.el || pg.assinatura !== assinaturaPedido()){ prepararPagamento(); return; }
   if(pg.estado !== 'pronto') return;
   btnPagar('pagando');
@@ -2358,11 +2515,18 @@ function retornoPagamento(){
   const salvo = ssGet('sh_pg') || {};
   history.replaceState(null, '', location.pathname);
   pedidoId = ref;
+  const cartao = q.get('retorno') === 'cartao';
+  // cartão: a Stripe diz na URL se o 3D Secure falhou → volta ao formulário (o mesmo PaymentIntent aceita outra tentativa)
+  if(cartao && q.get('redirect_status') === 'failed'){
+    pg.metodo = null; goTo('checkout');
+    showErroCheckout('El banco no autorizó el pago. No se te cobró nada: podés intentarlo de nuevo o usar otra tarjeta.');
+    return;
+  }
   pollingInt = pollingInt || -1; // impede que o goTo abra um formulário novo
   goTo('checkout');
   mostrarAguardando(salvo.ref === ref ? salvo.total : calcTotalCheckout());
   if(salvo.ref === ref && salvo.email) dispararCompra({ id: ref, total: salvo.total }, salvo.email);
-  vincular(ref, cs);
+  if(!cartao) vincular(ref, cs);
   pollingInt = null;
   startPolling(ref, salvo.ref === ref ? salvo.email : '', 3000);
 }
@@ -2403,7 +2567,8 @@ window.goTo = function(s){
       document.getElementById('paymentMethodCard').style.display = 'block';
       document.getElementById('esperaDisplay').style.display = 'none';
     }
-    if(elementsDisponivel()) carregarSdkZenith().catch(()=>{}); // adianta o script do formulário
+    if(srvCfg.stripe?.pk) carregarStripeJs().catch(()=>{}); // adianta o script do cartão
+    else if(elementsDisponivel()) carregarSdkZenith().catch(()=>{}); // adianta o script do formulário
     syncCheckoutReceipt(); // também abre o formulário da Zenith quando os dados estão completos
     if(!window._icFired){
       window._icFired = true;
