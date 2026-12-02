@@ -33,7 +33,9 @@ const ZENITH_ENV    = env.ZENITH_ENV === 'sandbox' ? 'sandbox' : 'production';
 const webhookSecret = () => env.ZENITH_WEBHOOK_SECRET || '';
 const PIXEL_ID      = '1136623139157824';        // Meta
 const TIKTOK_PIXEL  = 'DC26VD3C77U8S1HK5NHG';    // TikTok
-const META_TOKEN    = env.META_TOKEN || '';      // token da API de Conversões (opcional)
+// chaves coladas na Vercel às vezes vêm com espaço, aspas ou outra linha do .env grudada: usa só o 1º pedaço
+const chave = v => String(v || '').trim().split(/\s+/)[0].replace(/^["']|["']$/g, '');
+const META_TOKEN    = chave(env.META_TOKEN);      // token da API de Conversões (opcional)
 const ADMIN_SENHA   = env.ADMIN_SENHA || '';     // senha do /admin
 // Upstash ligado pela Vercel: KV_REST_API_URL/TOKEN, com ou sem prefixo (ex.: STORAGE_KV_REST_API_URL)
 const KV_PREFIXO    = Object.keys(env).find(k => k.endsWith('KV_REST_API_URL') && env[k])?.slice(0, -'KV_REST_API_URL'.length);
@@ -41,15 +43,15 @@ const REDIS_URL     = (KV_PREFIXO != null ? env[KV_PREFIXO + 'KV_REST_API_URL'] 
 const REDIS_TOKEN   = (KV_PREFIXO != null ? env[KV_PREFIXO + 'KV_REST_API_TOKEN'] : env.UPSTASH_REDIS_REST_TOKEN) || '';
 
 // Credenciais só do ambiente, nunca no código nem nos logs
-const zenith = criarZenith({ publicKey: env.ZENITH_PUBLIC_KEY || '', secretKey: env.ZENITH_SECRET_KEY || '', timeoutMs: 20000 });
-const TEM_ZENITH = !!(env.ZENITH_PUBLIC_KEY && env.ZENITH_SECRET_KEY);
+const zenith = criarZenith({ publicKey: chave(env.ZENITH_PUBLIC_KEY), secretKey: chave(env.ZENITH_SECRET_KEY), timeoutMs: 20000 });
+const TEM_ZENITH = !!(chave(env.ZENITH_PUBLIC_KEY) && chave(env.ZENITH_SECRET_KEY));
 // Endereço público do site (returnUrl / cancelUrl da Zenith). Fixo: nunca vem do pedido do browser.
 const SITE_URL = (env.SITE_URL || 'https://tulibritooficial.vercel.app').replace(/\/$/, '');
 
 // Stripe (cartão). Chaves só do ambiente; o browser recebe a publishable key e o client_secret.
-const STRIPE_SK      = env.STRIPE_SECRET_KEY || '';
-const STRIPE_PK      = env.STRIPE_PUBLISHABLE_KEY || '';
-const stripeWhSecret = () => env.STRIPE_WEBHOOK_SECRET || '';
+const STRIPE_SK      = chave(env.STRIPE_SECRET_KEY);
+const STRIPE_PK      = chave(env.STRIPE_PUBLISHABLE_KEY);
+const stripeWhSecret = () => chave(env.STRIPE_WEBHOOK_SECRET);
 const TEM_STRIPE     = !!(STRIPE_SK && /^pk_/.test(STRIPE_PK));
 const STRIPE_MODO    = /^(sk|rk)_live_/.test(STRIPE_SK) ? 'live' : 'test';
 const stripe = criarStripe({ secretKey: STRIPE_SK, timeoutMs: 20000 });
