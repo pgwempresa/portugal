@@ -641,8 +641,29 @@
     #sc-checkout .zen-link { display: block; text-decoration: none; text-align: center; margin: 8px 0 }
     #sc-checkout .zen-trocar.kw-link-btn, #sc-checkout .zen-trocar { display: block; margin: 8px auto 0; background: none; border: 0; color: #15803d; text-decoration: underline; font-weight: 700; cursor: pointer; font-size: 15px; font-family: inherit; padding: 8px }
     /* Tela da transferência — tela própria, legível (público 50+) e cabendo numa tela de celular */
-    #sc-checkout.zen-ativo .kw-col-main > *:not(.kw-checkoutblock), #sc-checkout.zen-ativo .kw-content > *:not(.kw-col-main),
-    #sc-checkout.zen-ativo .kw-checkoutblock > *:not(#zenDisplay) { display: none !important }
+    #sc-checkout.zen-ativo .kw-col-main > *:not(.kw-checkoutblock):not(.kw-reviews), #sc-checkout.zen-ativo .kw-content > *:not(.kw-col-main),
+    #sc-checkout.zen-ativo .kw-checkoutblock > *:not(#zenDisplay):not(.kw-footer) { display: none !important }
+    #sc-checkout .zen-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 9px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px; color: #374151 }
+    #sc-checkout .zen-topo-seg { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; color: #15803d }
+    #sc-checkout .zen-topo-seg svg { width: 16px; height: 16px }
+    #sc-checkout .zen-topo-ped b { color: #111827; font-variant-numeric: tabular-nums }
+    #sc-checkout .zen-resumo { display: flex; align-items: center; gap: 12px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; margin-bottom: 16px }
+    #sc-checkout .zen-resumo img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex-shrink: 0; box-shadow: 0 2px 6px rgba(0,0,0,.12) }
+    #sc-checkout .zen-resumo-txt { flex: 1; min-width: 0 }
+    #sc-checkout .zen-resumo-txt b { display: block; font-size: 15.5px; color: #111827; line-height: 1.25 }
+    #sc-checkout .zen-resumo-txt small { display: block; font-size: 13px; color: #6b7280; margin-top: 2px }
+    #sc-checkout .zen-resumo-total { font-size: 16px; font-weight: 800; color: #111827; white-space: nowrap }
+    #sc-checkout .zen-depois { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 14px; margin-top: 14px }
+    #sc-checkout .zen-depois-t { font-size: 16px; font-weight: 800; color: #111827; margin-bottom: 8px }
+    #sc-checkout .zen-depois-i { display: flex; gap: 9px; align-items: flex-start; font-size: 15px; color: #374151; line-height: 1.4; padding: 3px 0 }
+    #sc-checkout .zen-depois-i svg { width: 18px; height: 18px; color: #16a34a; flex-shrink: 0; margin-top: 2px }
+    #sc-checkout .zen-depois-i b { color: #111827; overflow-wrap: anywhere }
+    #sc-checkout .zen-selos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px }
+    #sc-checkout .zen-selos span { display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; font-size: 12.5px; font-weight: 700; color: #374151; line-height: 1.2; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 4px }
+    #sc-checkout .zen-selos svg { width: 24px; height: 24px; color: #15803d }
+    #sc-checkout .zen-suporte { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: #4b5563; margin-top: 14px; text-align: left; line-height: 1.4 }
+    #sc-checkout .zen-suporte svg { width: 18px; height: 18px; color: #6b7280; flex-shrink: 0 }
+    #sc-checkout .zen-suporte a { color: #15803d; font-weight: 700; overflow-wrap: anywhere }
     #sc-checkout.zen-ativo #zenDisplay { margin-top: 0 !important }
     #sc-checkout .kw-pix-result.zen-grande { text-align: left }
     #sc-checkout .zen-h1 { font-size: 23px; font-weight: 800; color: #111827; text-align: center; line-height: 1.2 }
@@ -1531,6 +1552,12 @@
 
               <!-- Zenith: dados para pagar (CVU, QR, link) devolvidos pela Zenith para esta ordem -->
               <div class="kw-pix-result zen-grande" id="zenDisplay" style="display:none;margin-top:20px">
+                <div class="zen-topo"><span class="zen-topo-seg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Pago seguro</span><span class="zen-topo-ped">Pedido N° <b id="zenPedido"></b></span></div>
+                <div class="zen-resumo">
+                  <img src="/img/es-capa-natal.webp" alt="" width="56" height="56" loading="lazy" decoding="async">
+                  <div class="zen-resumo-txt"><b id="zenResumoNome">Libro personalizado</b><small>Libro digital · llega a tu correo en hasta 48 h</small></div>
+                  <div class="zen-resumo-total" id="zenResumoTotal"></div>
+                </div>
                 <div class="zen-h1" id="zenTitulo">Pagá por transferencia</div>
                 <div class="zen-sub" id="zenSub">Son 3 pasos simples.</div>
                 <div id="zenGerando" class="zen-espera" style="display:none"><div class="kw-spin"></div><div>Estamos preparando los datos para tu transferencia… <strong>Esperá unos segundos.</strong></div></div>
@@ -1565,6 +1592,18 @@
                   <div class="kw-falhou-txt">El pago no se confirmó o venció. No se te cobró nada: podés generar uno nuevo.</div>
                   <button class="kw-pay-btn" onclick="tentarDeNovo()">Intentalo de nuevo</button>
                 </div>
+                <div class="zen-depois">
+                  <div class="zen-depois-t">¿Qué pasa después de pagar?</div>
+                  <div class="zen-depois-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Tu pago se confirma <b>automáticamente</b>, en minutos.</span></div>
+                  <div class="zen-depois-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>Recibís tu libro en hasta 48 h en <b id="zenEmail">tu correo</b>.</span></div>
+                  <div class="zen-depois-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><b>Garantía de 14 días:</b> si no te encanta, te devolvemos el 100 %.</span></div>
+                </div>
+                <div class="zen-selos">
+                  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>Compra<br>segura</span>
+                  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="6"/><path d="m9 14-1.5 8L12 20l4.5 2L15 14"/></svg>Garantía<br>de 14 días</span>
+                  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Datos<br>protegidos</span>
+                </div>
+                <div class="zen-suporte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg><span>¿Dudas? Escribinos a<br><a href="mailto:soporte.tuhistoria@gmail.com">soporte.tuhistoria@gmail.com</a></span></div>
                 <button type="button" class="kw-link-btn zen-trocar" onclick="trocarMetodo()">Cambiar medio de pago</button>
               </div>
 
@@ -2465,7 +2504,12 @@ function mostrarZenith(salvo){
   const mostra = (id, sim, disp) => { const e = document.getElementById(id); if(e) e.style.display = sim ? (disp || 'block') : 'none'; };
   mostra('paymentMethodCard', false); mostra('esperaDisplay', false); mostra('zenFalhou', false);
   mostra('zenDisplay', true);
-  document.getElementById('sc-checkout').classList.add('zen-ativo'); // tela própria: esconde formulário, order bumps e avaliações
+  document.getElementById('sc-checkout').classList.add('zen-ativo'); // tela própria: esconde formulário e order bumps
+  document.getElementById('zenPedido').textContent = String(salvo.ref || '').replace(/^sh-ar-/, '').toUpperCase();
+  const nomeC = (typeof childFirstName === 'function' && childFirstName()) || '';
+  document.getElementById('zenResumoNome').textContent = nomeC ? 'Libro personalizado de ' + nomeC : 'Libro personalizado';
+  document.getElementById('zenResumoTotal').textContent = fmtEUR(salvo.total);
+  document.getElementById('zenEmail').textContent = salvo.email || getCheckoutEmail() || 'tu correo';
   mostra('zenGerando', !na, 'flex'); mostra('zenAguarda', !!na);
   mostra('zenLink', false); mostra('zenPassosBox', false);
   const dados = document.getElementById('zenDados'); dados.innerHTML = '';
