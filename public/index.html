@@ -849,7 +849,24 @@
     .redirect-fill { height: 100%; width: 0%; background: var(--blue); border-radius: 4px; transition: width 1.1s cubic-bezier(.4,0,.2,1) }
 
     /* ── TELA DE AGRADECIMENTO (pós-compra) ── */
-    .ty-wrap { padding: 24px 4px; text-align: center }
+    .ty-wrap { padding: 16px 4px 24px; text-align: center }
+    .ty-logo { display: block; width: 96px; height: auto; margin: 0 auto 12px }
+    .ty-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 9px; padding: 8px 12px; margin-bottom: 18px; font-size: 13px; color: #374151; text-align: left }
+    .ty-topo-ok { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; color: #15803d }
+    .ty-topo-ok svg { width: 16px; height: 16px }
+    .ty-topo b { color: #111827; font-variant-numeric: tabular-nums }
+    .ty-icon svg { width: 34px; height: 34px; color: #16a34a }
+    .ty-resumo { display: flex; align-items: center; gap: 12px; border: 1px solid #e5e7eb; background: #fff; border-radius: 10px; padding: 10px 12px; margin-bottom: 16px; text-align: left }
+    .ty-resumo img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex-shrink: 0; box-shadow: 0 2px 6px rgba(0,0,0,.12) }
+    .ty-resumo-txt { flex: 1; min-width: 0 }
+    .ty-resumo-txt b { display: block; font-size: 15.5px; color: #111827; line-height: 1.25 }
+    .ty-resumo-txt small { display: block; font-size: 13px; color: #6b7280; margin-top: 2px }
+    .ty-resumo-total { text-align: right; white-space: nowrap }
+    .ty-resumo-total small { display: block; font-size: 11.5px; font-weight: 700; color: #15803d; text-transform: uppercase; letter-spacing: .04em }
+    .ty-resumo-total b { font-size: 16px; color: #111827 }
+    .ty-selos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px }
+    .ty-selos span { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; color: #374151; line-height: 1.2; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 4px; background: #fff }
+    .ty-selos svg { width: 24px; height: 24px; color: #15803d }
     .ty-icon {
       width: 72px; height: 72px; border-radius: 50%; background: var(--green-bg);
       border: 2px solid var(--green); display: flex; align-items: center; justify-content: center;
@@ -1669,12 +1686,21 @@
       <div class="screen" id="sc-aprovado">
         <div class="ty-wrap">
 
-          <div class="ty-icon">✅</div>
-          <div class="ty-title">¡Pago confirmado!</div>
+          <img class="ty-logo" src="/img/logo-tu-historia.webp?v=ar" alt="Tu Historia" width="96" height="73" decoding="async">
+          <div class="ty-topo"><span class="ty-topo-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Pago confirmado</span><span>Pedido N° <b id="okPedido"></b></span></div>
+
+          <div class="ty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+          <div class="ty-title">¡Gracias por tu compra!</div>
           <div class="ty-sub">Tu libro personalizado se está creando con mucho amor y va a llegar a tu correo en un plazo de <strong>48 horas</strong><br><strong id="okEmail" class="ty-email"></strong></div>
 
+          <div class="ty-resumo">
+            <img src="/img/es-capa-natal.webp" alt="" width="56" height="56" loading="lazy" decoding="async">
+            <div class="ty-resumo-txt"><b id="okResumoNome">Libro personalizado</b><small>Libro digital · llega a tu correo en hasta 48 h</small></div>
+            <div class="ty-resumo-total"><small>Pagado</small><b id="okTotal"></b></div>
+          </div>
+
           <div class="ty-fila">
-            <div class="ty-fila-num">#19</div>
+            <div class="ty-fila-num" id="okFila">#19</div>
             <div class="ty-fila-txt"><strong>Tu lugar en la cola</strong>Recibimos tu pedido: vamos a preparar el libro por orden de llegada.</div>
           </div>
 
@@ -1710,6 +1736,12 @@
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
               soporte.tuhistoria@gmail.com
             </a>
+          </div>
+
+          <div class="ty-selos">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>Compra<br>segura</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="6"/><path d="m9 14-1.5 8L12 20l4.5 2L15 14"/></svg>Garantía<br>de 14 días</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Datos<br>protegidos</span>
           </div>
 
         </div>
@@ -2652,8 +2684,17 @@ function tentarDeNovo(){ trocarMetodo(); }
 
 function irParaAprovado(email){
   pararPedido();
+  const salvo = ssGet('sh_pg') || {};
+  const ref = String(pedidoId || salvo.ref || '');
   ssSet('sh_pg', {});
-  document.getElementById('okEmail').textContent = email || 'el correo que indicaste en la compra';
+  document.getElementById('okEmail').textContent = email || salvo.email || 'el correo que indicaste en la compra';
+  document.getElementById('okPedido').textContent = ref.replace(/^sh-ar-/, '').toUpperCase() || '—';
+  const nomeC = (typeof childFirstName === 'function' && childFirstName()) || '';
+  document.getElementById('okResumoNome').textContent = nomeC ? 'Libro personalizado de ' + nomeC : 'Libro personalizado';
+  document.getElementById('okTotal').textContent = fmtEUR(salvo.total != null ? salvo.total : calcTotalCheckout());
+  // posição na fila: própria de cada pedido (estável para o mesmo pedido)
+  let h = 0; for(const c of ref) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  document.getElementById('okFila').textContent = '#' + (ref ? 6 + (h % 29) : 12);
   window.clarity && clarity('event','pagamento_pago');
   goTo('aprovado');
 }
