@@ -639,38 +639,48 @@
     #sc-checkout .zen-copiar { flex-shrink: 0; border: 1.5px solid #28b463; background: #fff; color: #16a34a; font-weight: 700; font-size: 12.5px; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-family: inherit }
     #sc-checkout .zen-copiar.ok { background: #28b463; color: #fff }
     #sc-checkout .zen-link { display: block; text-decoration: none; text-align: center; margin: 8px 0 }
-    #sc-checkout .zen-trocar.kw-link-btn, #sc-checkout .zen-trocar { display: block; margin: 18px auto 0; background: none; border: 0; color: #15803d; text-decoration: underline; font-weight: 700; cursor: pointer; font-size: 16px; font-family: inherit; padding: 8px }
-    /* Tela da transferência — grande e simples (público 50+) */
+    #sc-checkout .zen-trocar.kw-link-btn, #sc-checkout .zen-trocar { display: block; margin: 8px auto 0; background: none; border: 0; color: #15803d; text-decoration: underline; font-weight: 700; cursor: pointer; font-size: 15px; font-family: inherit; padding: 8px }
+    /* Tela da transferência — tela própria, legível (público 50+) e cabendo numa tela de celular */
+    #sc-checkout.zen-ativo .kw-col-main > *:not(.kw-checkoutblock), #sc-checkout.zen-ativo .kw-content > *:not(.kw-col-main),
+    #sc-checkout.zen-ativo .kw-checkoutblock > *:not(#zenDisplay) { display: none !important }
+    #sc-checkout.zen-ativo #zenDisplay { margin-top: 0 !important }
     #sc-checkout .kw-pix-result.zen-grande { text-align: left }
-    #sc-checkout .zen-h1 { font-size: 26px; font-weight: 800; color: #111827; text-align: center; line-height: 1.2 }
-    #sc-checkout .zen-sub { font-size: 17px; color: #4b5563; text-align: center; margin: 6px 0 20px }
-    #sc-checkout .zen-passo { position: relative; padding: 18px 0; border-top: 1px solid #e5e7eb }
-    #sc-checkout .zen-num { width: 40px; height: 40px; border-radius: 50%; background: #28b463; color: #fff; font-size: 21px; font-weight: 800; display: flex; align-items: center; justify-content: center; position: absolute; left: 0; top: 18px }
+    #sc-checkout .zen-h1 { font-size: 23px; font-weight: 800; color: #111827; text-align: center; line-height: 1.2 }
+    #sc-checkout .zen-sub { font-size: 15.5px; color: #4b5563; text-align: center; margin: 2px 0 8px }
+    #sc-checkout .zen-passo { position: relative; padding: 12px 0; border-top: 1px solid #e5e7eb }
+    #sc-checkout .zen-num { width: 30px; height: 30px; border-radius: 50%; background: #28b463; color: #fff; font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; position: absolute; left: 0; top: 12px }
     #sc-checkout .zen-passo-c { min-width: 0 }
-    #sc-checkout .zen-passo-t { font-size: 21px; font-weight: 800; color: #111827; line-height: 1.2; min-height: 40px; display: flex; align-items: center; margin: 0 0 12px 54px }
-    #sc-checkout .zen-passo-d { font-size: 17px; color: #374151; line-height: 1.5 }
+    #sc-checkout .zen-passo-t { font-size: 18px; font-weight: 800; color: #111827; line-height: 1.2; min-height: 30px; display: flex; align-items: center; margin: 0 0 8px 40px }
+    #sc-checkout .zen-passo-d { font-size: 15.5px; color: #374151; line-height: 1.45 }
     #sc-checkout .zen-passo-d strong { color: #111827 }
-    #sc-checkout .zen-copia { background: #f0fdf4; border: 2px solid #86efac; border-radius: 12px; padding: 14px; margin-bottom: 10px }
-    #sc-checkout .zen-copia small { display: block; font-size: 14px; font-weight: 700; color: #15803d; text-transform: uppercase; letter-spacing: .05em }
-    #sc-checkout .zen-copia strong { display: block; font-size: 21px; font-weight: 800; color: #111827; word-break: break-all; font-variant-numeric: tabular-nums; letter-spacing: .02em; margin: 4px 0 12px; line-height: 1.3 }
+    #sc-checkout .zen-copia { background: #f0fdf4; border: 2px solid #86efac; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px }
+    #sc-checkout .zen-copia small { display: block; font-size: 12.5px; font-weight: 700; color: #15803d; text-transform: uppercase; letter-spacing: .05em }
+    #sc-checkout .zen-copia strong { display: block; font-size: 19px; font-weight: 800; color: #111827; word-break: break-all; font-variant-numeric: tabular-nums; margin: 2px 0 8px; line-height: 1.3 }
     #sc-checkout .zen-copia.sec { background: #fff; border-color: #e5e7eb }
-    #sc-checkout .zen-copia.sec strong { font-size: 19px }
-    #sc-checkout .zen-btn-copiar { width: 100%; min-height: 56px; border: 0; border-radius: 10px; background: #28b463; color: #fff; font-size: 19px; font-weight: 800; cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 8px }
-    #sc-checkout .zen-btn-copiar svg, #sc-checkout .zen-btn-sec svg { width: 22px; height: 22px; flex-shrink: 0 }
-    #sc-checkout .zen-copia.sec .zen-btn-copiar, #sc-checkout .zen-btn-sec { width: 100%; min-height: 52px; border: 2px solid #28b463; border-radius: 10px; background: #fff; color: #15803d; font-size: 18px; font-weight: 800; cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 8px }
+    #sc-checkout .zen-copia.sec strong { font-size: 16.5px }
+    #sc-checkout .zen-info { font-size: 16.5px; color: #374151; margin: -2px 0 8px; line-height: 1.4 }
+    #sc-checkout .zen-info b { color: #111827; font-weight: 800 }
+    #sc-checkout .zen-btn-copiar { width: 100%; min-height: 48px; border: 0; border-radius: 9px; background: #28b463; color: #fff; font-size: 17px; font-weight: 800; cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 8px }
+    #sc-checkout .zen-copia.sec .zen-btn-copiar, #sc-checkout .zen-btn-sec { width: 100%; min-height: 44px; border: 2px solid #28b463; border-radius: 9px; background: #fff; color: #15803d; font-size: 16px; font-weight: 800; cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 8px }
+    #sc-checkout .zen-btn-copiar svg, #sc-checkout .zen-btn-sec svg { width: 20px; height: 20px; flex-shrink: 0 }
     #sc-checkout .zen-btn-copiar.ok, #sc-checkout .zen-btn-sec.ok { background: #15803d; color: #fff; border-color: #15803d }
-    #sc-checkout .zen-monto { font-size: 38px; font-weight: 800; color: #15803d; line-height: 1.1; margin: 2px 0 12px; font-variant-numeric: tabular-nums }
+    #sc-checkout .zen-monto { font-size: 28px; font-weight: 800; color: #15803d; line-height: 1.1; margin: 0 0 8px; font-variant-numeric: tabular-nums }
     #sc-checkout #zenTotalOutro { text-align: center }
-    #sc-checkout #zenTitular { margin-top: 12px }
-    #sc-checkout .zen-extra { font-size: 16px; color: #374151; padding: 6px 0 }
+    #sc-checkout #zenTitular:empty { display: none }
+    #sc-checkout .zen-extra { font-size: 16px; color: #374151; padding: 4px 0 }
+    #sc-checkout .zen-ref { display: flex; align-items: center; gap: 10px; border: 1px solid #e5e7eb; border-radius: 9px; padding: 8px 10px; margin: 4px 0 }
+    #sc-checkout .zen-ref > div { flex: 1; min-width: 0 }
+    #sc-checkout .zen-ref small { display: block; font-size: 12px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: .04em }
+    #sc-checkout .zen-ref b { display: block; font-size: 15px; color: #111827; word-break: break-all }
+    #sc-checkout .zen-ref .zen-btn-sec { width: auto; min-height: 40px; padding: 0 12px; font-size: 15px; flex-shrink: 0 }
     #sc-checkout .zen-extra b { color: #111827 }
-    #sc-checkout .zen-espera { display: flex; align-items: center; gap: 12px; padding: 16px; background: #f0fdf4; border: 2px solid #bbf7d0; border-radius: 12px; font-size: 17px; color: #14532d; line-height: 1.45; margin: 16px 0 6px }
-    #sc-checkout .zen-espera .kw-spin { flex-shrink: 0; width: 22px; height: 22px }
-    #sc-checkout .zen-expira { text-align: center; font-size: 15px; color: #4b5563; margin-top: 8px }
-    #sc-checkout .zen-btn-grande { font-size: 19px; min-height: 58px; margin-top: 14px }
-    #sc-checkout .zen-grande .kw-pix-step-txt { font-size: 17px; color: #374151 }
-    #sc-checkout .zen-grande .kw-pix-step-num { width: 32px; height: 32px; font-size: 16px }
-    #sc-checkout .zen-grande .zen-link { font-size: 19px; min-height: 58px; display: flex; align-items: center; justify-content: center }
+    #sc-checkout .zen-espera { display: flex; align-items: center; gap: 10px; padding: 11px 13px; background: #f0fdf4; border: 1.5px solid #bbf7d0; border-radius: 10px; font-size: 15px; color: #14532d; line-height: 1.4; margin: 8px 0 4px }
+    #sc-checkout .zen-espera .kw-spin { flex-shrink: 0; width: 20px; height: 20px }
+    #sc-checkout .zen-expira { text-align: center; font-size: 14px; color: #4b5563; margin-top: 6px }
+    #sc-checkout .zen-btn-grande { font-size: 17px; min-height: 50px; margin-top: 10px }
+    #sc-checkout .zen-grande .kw-pix-step-txt { font-size: 15.5px; color: #374151 }
+    #sc-checkout .zen-grande .kw-pix-step-num { width: 28px; height: 28px; font-size: 14px }
+    #sc-checkout .zen-grande .zen-link { font-size: 17px; min-height: 50px; display: flex; align-items: center; justify-content: center }
     #sc-checkout .pg-metodos { display: grid; gap: 8px; margin-bottom: 12px }
     #sc-checkout .pg-metodo { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 1.5px solid #e5e7eb; border-radius: 10px; padding: 13px 14px; cursor: pointer; font-family: inherit; color: #111827; transition: border-color .15s, background .15s, box-shadow .15s }
     #sc-checkout .pg-metodo:hover { border-color: #b6e3c6 }
@@ -1533,7 +1543,7 @@
                   </div>
                   <div class="zen-passo">
                     <div class="zen-num">2</div>
-                    <div class="zen-passo-c"><div class="zen-passo-t">Abrí la app de tu banco o billetera</div><div class="zen-passo-d">Por ejemplo Mercado Pago, Ualá o tu home banking. Tocá <strong>Transferir</strong> y <strong>pegá</strong> el dato que copiaste.</div></div>
+                    <div class="zen-passo-c"><div class="zen-passo-t">Abrí la app de tu banco o billetera</div><div class="zen-passo-d">Mercado Pago, Ualá o tu home banking: tocá <strong>Transferir</strong> y <strong>pegá</strong> el CVU.</div></div>
                   </div>
                   <div class="zen-passo">
                     <div class="zen-num">3</div>
@@ -2439,6 +2449,14 @@ function caixaCopiar(rotulo, valor, sec){
   ligarCopiar(l.querySelector('button'), valor, 'Copiar ' + rotulo, '¡Copiado!');
   return l;
 }
+// Linha compacta (referência): rótulo + valor + botão "Copiar" pequeno
+function linhaRef(rotulo, valor){
+  const l = document.createElement('div'); l.className = 'zen-ref';
+  l.innerHTML = '<div><small></small><b></b></div><button type="button" class="zen-btn-sec"></button>';
+  l.querySelector('small').textContent = rotulo; l.querySelector('b').textContent = valor;
+  ligarCopiar(l.querySelector('button'), valor, 'Copiar', '¡Copiado!');
+  return l;
+}
 const extra = (rotulo, valor) => { const d = document.createElement('div'); d.className = 'zen-extra'; d.innerHTML = '<span></span>: <b></b>'; d.firstChild.textContent = rotulo; d.lastChild.textContent = valor; return d; };
 function mostrarZenith(salvo){
   pg.zen = salvo;
@@ -2447,6 +2465,7 @@ function mostrarZenith(salvo){
   const mostra = (id, sim, disp) => { const e = document.getElementById(id); if(e) e.style.display = sim ? (disp || 'block') : 'none'; };
   mostra('paymentMethodCard', false); mostra('esperaDisplay', false); mostra('zenFalhou', false);
   mostra('zenDisplay', true);
+  document.getElementById('sc-checkout').classList.add('zen-ativo'); // tela própria: esconde formulário, order bumps e avaliações
   mostra('zenGerando', !na, 'flex'); mostra('zenAguarda', !!na);
   mostra('zenLink', false); mostra('zenPassosBox', false);
   const dados = document.getElementById('zenDados'); dados.innerHTML = '';
@@ -2462,14 +2481,21 @@ function mostrarZenith(salvo){
     const ordem = ['cvu', 'accountNumber', 'cbu', 'alias'];
     const princ = det.filter(([k]) => ordem.includes(k)).sort((a, b) => ordem.indexOf(a[0]) - ordem.indexOf(b[0]));
     princ.forEach(([k, v], i) => principal.appendChild(caixaCopiar(ROTULO_DADO[k] || k, String(v), i > 0)));
+    // banco e titular logo abaixo do CVU, em letra legível (para a pessoa conferir no app)
+    const info = det.filter(([k]) => ['bankName', 'bank', 'beneficiary', 'holder', 'accountHolder', 'name', 'taxId', 'cuit', 'document'].includes(k));
+    if(info.length && principal.firstChild){
+      const d = document.createElement('div'); d.className = 'zen-info';
+      info.forEach(([k, v], i) => { if(i) d.appendChild(document.createElement('br')); d.appendChild(document.createTextNode((ROTULO_DADO[k] || k) + ': ')); const b = document.createElement('b'); b.textContent = String(v); d.appendChild(b); });
+      principal.firstChild.insertBefore(d, principal.firstChild.querySelector('button'));
+    }
     document.getElementById('zenPasso1').textContent = 'Copiá el ' + (princ[0] ? (ROTULO_DADO[princ[0][0]] || 'CVU') : 'CVU');
     ligarCopiar(document.getElementById('zenCopiarMonto'), String(valor), 'Copiar monto', '¡Copiado!');
     const tit = det.find(([k]) => ['beneficiary', 'holder', 'accountHolder', 'name'].includes(k));
     const t = document.getElementById('zenTitular');
-    t.innerHTML = tit ? 'Antes de confirmar, fijate que el titular sea <strong></strong>.' : ''; if(tit) t.querySelector('strong').textContent = String(tit[1]);
-    det.filter(([k]) => !ordem.includes(k) && !(tit && k === tit[0])).forEach(([k, v]) => {
+    t.innerHTML = ''; // o titular já aparece na caixa do CVU
+    det.filter(([k]) => !ordem.includes(k) && !info.some(([ki]) => ki === k)).forEach(([k, v]) => {
       const r = ROTULO_DADO[k] || k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
-      dados.appendChild(k === 'reference' ? caixaCopiar(r, String(v), true) : extra(r, String(v)));
+      dados.appendChild(k === 'reference' ? linhaRef(r, String(v)) : extra(r, String(v)));
     });
   } else if(na){
     if(na.type === 'qr_code' || na.type === 'voucher'){
@@ -2492,7 +2518,7 @@ function mostrarZenith(salvo){
   }
   mostra('zenJaPaguei', !!salvo.confirmacao && !!na);
   document.getElementById('zenExpira').textContent = na?.expiresAt ? 'Estos datos valen hasta el ' + new Date(na.expiresAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' h' : '';
-  document.getElementById('zenDisplay').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const ov = document.getElementById('overlay'); if(ov) ov.scrollTop = 0; window.scrollTo(0, 0);
 }
 async function jaTransferi(){
   const b = document.getElementById('zenJaPaguei'); if(!pg.zen) return;
@@ -2509,6 +2535,7 @@ function trocarMetodo(){
   pg.intencao = null; pg.zen = null;
   ssSet('sh_pg', {});
   document.getElementById('zenDisplay').style.display = 'none';
+  document.getElementById('sc-checkout').classList.remove('zen-ativo');
   document.getElementById('esperaDisplay').style.display = 'none';
   document.getElementById('paymentMethodCard').style.display = 'block';
   btnPagar('pronto'); agendarSessao();
