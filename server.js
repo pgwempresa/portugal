@@ -889,7 +889,8 @@ app.get('/api/admin/pedidos', exigeSessao, async (req, res) => {
 app.get('/admin', (req, res, next) => req.originalUrl.split('?')[0] === '/admin' ? res.redirect(302, '/admin/') : next());
 
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], maxAge: '1h', setHeaders(res, f) {
-  if (f.endsWith('.html')) res.setHeader('Cache-Control', 'public, max-age=0');
+  // navegador sempre revalida; a CDN da Vercel guarda a página perto do cliente (cada deploy limpa esse cache)
+  if (f.endsWith('.html')) res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
 } }));
 app.use((req, res) => res.status(404).send('Página no encontrada'));
 
