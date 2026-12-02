@@ -1714,6 +1714,7 @@ function getUTMsFresh(){const f=capUTMs();if(Object.keys(f).length>Object.keys(U
 
 function getVal(id){const el=document.getElementById(id);return el?el.value.trim():''}
 function fmtEUR(v){return Number(v||0).toLocaleString('es-AR',{style:'currency',currency:'ARS',minimumFractionDigits:0,maximumFractionDigits:0})}
+const fmtARS = v => fmtEUR(v) + ' ARS'; // valor que se cobra: deja claro que es en pesos argentinos
 function isValidEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)}
 
 function childFirstName(){
@@ -2102,7 +2103,7 @@ function syncCheckoutReceipt(){
   if(obExtras)        h += `<div class="rr add"><span class="rl">+2 cuentos extra</span><span class="rv">+${fmtEUR(OB_PRECO)}</span></div>`;
   if(obCartinha)      h += `<div class="rr add"><span class="rl">Carta de Papá Noel</span><span class="rv">+${fmtEUR(OB_CARTINHA_PRECO)}</span></div>`;
   const totalFinal = calcTotalCheckout();
-  h += `<div class="rr tot"><span class="rl">Total</span><span class="rv">${fmtEUR(totalFinal)}</span></div>`;
+  h += `<div class="rr tot"><span class="rl">Total</span><span class="rv">${fmtARS(totalFinal)}</span></div>`;
   const el = document.getElementById('rec-checkout');
   if(el) el.innerHTML = h;
   if(typeof pg !== 'undefined'){ btnPagar(pg.estado); agendarSessao(); }
@@ -2150,7 +2151,7 @@ const zenCodigo = m => (m && m.startsWith('z:')) ? m.slice(2) : null;
 function btnPagar(estado){
   pg.estado = estado;
   const b = document.getElementById('btnPagar'); if(!b) return;
-  const preco = fmtEUR(calcTotalCheckout());
+  const preco = fmtARS(calcTotalCheckout());
   const z = ZEN[zenCodigo(pg.metodo)];
   if(estado === 'carregando'){ b.disabled = true; b.innerHTML = SPIN('Cargando el pago…'); }
   else if(estado === 'pagando'){ b.disabled = true; b.innerHTML = SPIN(z ? 'Generando el pago…' : 'Procesando el pago…'); }
@@ -2344,7 +2345,7 @@ function mostrarZenith(salvo){
   const mostra = (id, sim, disp) => { const e = document.getElementById(id); if(e) e.style.display = sim ? (disp || 'block') : 'none'; };
   mostra('paymentMethodCard', false); mostra('esperaDisplay', false); mostra('zenFalhou', false); mostra('zenAguarda', true);
   mostra('zenDisplay', true);
-  document.getElementById('zenTotal').textContent = fmtEUR(salvo.total);
+  document.getElementById('zenTotal').textContent = fmtARS(salvo.total);
   const dados = document.getElementById('zenDados'); dados.innerHTML = '';
   mostra('zenGerando', !na, 'flex'); mostra('zenLink', false);
   document.getElementById('zenTitulo').textContent = na?.instructions?.title || (salvo.metodo === 'bank-transfer' ? 'Cómo pagar por transferencia' : 'Cómo pagar');
@@ -2434,7 +2435,7 @@ function dispararCompra(d, email){
 ['fEmail', 'fNome'].forEach(id => document.getElementById(id)?.addEventListener('input', ()=>{ marcarCampo(id, false); hideErroCheckout(); agendarSessao(); }));
 
 function mostrarAguardando(total){
-  document.getElementById('esperaTotal').textContent = fmtEUR(total);
+  document.getElementById('esperaTotal').textContent = fmtARS(total);
   document.getElementById('esperaAguarda').style.display = 'block';
   document.getElementById('esperaFalhou').style.display = 'none';
   document.getElementById('paymentMethodCard').style.display = 'none';
